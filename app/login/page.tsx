@@ -10,6 +10,7 @@ import {
   Mail, Key, ShieldAlert
 } from 'lucide-react';
 import { Turnstile } from '@marsidev/react-turnstile';
+import LogoShowcase from './LogoShowcase';
 
 /* ─────────────────────────────────────────────────────
    Premium SVG Background
@@ -224,195 +225,6 @@ function PremiumBackground() {
         <animate attributeName="y" values="-1;901" dur="20s" repeatCount="indefinite" />
       </rect>
     </svg>
-  );
-}
-
-function HologramV() {
-  const C = '#00E5C8';
-  const C2 = '#21F3D6';
-  const pink = '#FF2E93';
-  
-  return (
-    <div style={{
-      width: '100%',
-      maxWidth: '480px',
-      margin: '0 auto 30px',
-      display: 'flex',
-      justifyContent: 'center',
-      alignItems: 'center',
-      position: 'relative'
-    }}>
-      <svg viewBox="0 0 480 280" style={{ width: '100%', height: 'auto', overflow: 'visible', pointerEvents: 'none' }}>
-        <defs>
-          <filter id="neon-glow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="6" result="blur1" />
-            <feGaussianBlur stdDeviation="15" result="blur2" />
-            <feMerge>
-              <feMergeNode in="blur2" />
-              <feMergeNode in="blur1" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-          <filter id="neon-glow-pink" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="4" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-          <filter id="neon-glow-cyan" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="5" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-
-          <linearGradient id="v-face-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="rgba(0, 229, 200, 0.35)" />
-            <stop offset="50%" stopColor="rgba(0, 229, 200, 0.15)" />
-            <stop offset="100%" stopColor="rgba(0, 229, 200, 0.05)" />
-          </linearGradient>
-          <linearGradient id="v-side-grad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="rgba(0, 229, 200, 0.22)" />
-            <stop offset="100%" stopColor="rgba(33, 243, 214, 0.03)" />
-          </linearGradient>
-          <linearGradient id="v-cap-grad" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="rgba(33, 243, 214, 0.6)" />
-            <stop offset="100%" stopColor="rgba(0, 229, 200, 0.3)" />
-          </linearGradient>
-          
-          <linearGradient id="cone-grad" x1="0" y1="1" x2="0" y2="0">
-            <stop offset="0%" stopColor="rgba(0,229,200,0.18)" />
-            <stop offset="100%" stopColor="rgba(0,229,200,0.01)" />
-          </linearGradient>
-        </defs>
-
-        {/* ── 1. Pedestal and Concentric Rings (drawn at the bottom) ── */}
-        <ellipse cx="240" cy="230" rx="220" ry="25" fill="none" stroke="rgba(0, 229, 200, 0.02)" strokeWidth="0.5" />
-
-        {/* 3D Base Step (centered at y=230) */}
-        <ellipse cx="240" cy="240" rx="210" ry="24" fill="none" stroke="rgba(0, 229, 200, 0.08)" strokeWidth="1.5" />
-        <path d="M 30 230 A 210 24 0 0 0 450 230 L 450 240 A 210 24 0 0 1 30 240 Z" fill="rgba(6, 15, 30, 0.85)" stroke="rgba(0, 229, 200, 0.25)" strokeWidth="1" />
-        <ellipse cx="240" cy="230" rx="210" ry="24" fill="rgba(8, 20, 38, 0.95)" stroke="rgba(0, 229, 200, 0.15)" strokeWidth="1" />
-
-        {/* 3D Middle Step (centered at y=212) */}
-        <path d="M 68 212 A 172 20 0 0 0 412 212 L 412 222 A 172 20 0 0 1 68 222 Z" fill="rgba(4, 11, 22, 0.9)" stroke={pink} strokeWidth="1" strokeOpacity="0.4" />
-        <ellipse cx="240" cy="212" rx="172" ry="20" fill="rgba(6, 16, 32, 0.95)" stroke={pink} strokeWidth="2.5" filter="url(#neon-glow-pink)" />
-        
-        {/* Rotating dashed ring inside middle step */}
-        <g transform="translate(240, 212) scale(1, 0.116)">
-          <g>
-            <animateTransform 
-              attributeName="transform" 
-              type="rotate" 
-              from="360" 
-              to="0" 
-              dur="20s" 
-              repeatCount="indefinite" />
-            <circle cx="0" cy="0" r="155" fill="none" stroke={pink} strokeWidth="1.5" strokeDasharray="25 15" strokeOpacity="0.4" />
-          </g>
-        </g>
-
-        {/* 3D Top Step (centered at y=195) */}
-        <path d="M 112 195 A 128 15 0 0 0 368 195 L 368 204 A 128 15 0 0 1 112 204 Z" fill="rgba(3, 8, 16, 0.95)" stroke={C} strokeWidth="1.5" />
-        <ellipse cx="240" cy="195" rx="128" ry="15" fill="rgba(4, 12, 24, 0.98)" stroke={C2} strokeWidth="3" filter="url(#neon-glow-cyan)" />
-
-        {/* Animated concentric dials inside top step */}
-        <g transform="translate(240, 195) scale(1, 0.117)">
-          {/* Clockwise dial */}
-          <g>
-            <animateTransform 
-              attributeName="transform" 
-              type="rotate" 
-              from="0" 
-              to="360" 
-              dur="30s" 
-              repeatCount="indefinite" />
-            {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(angle => {
-              const rad = (angle * Math.PI) / 180;
-              const x2 = (128 * Math.cos(rad)).toFixed(2);
-              const y2 = (128 * Math.sin(rad)).toFixed(2);
-              return (
-                <line key={angle} x1="0" y1="0" x2={x2} y2={y2} stroke="rgba(0, 229, 200, 0.35)" strokeWidth="0.8" />
-              );
-            })}
-            <circle cx="0" cy="0" r="128" fill="none" stroke={C2} strokeWidth="1.5" strokeDasharray="15 10" />
-            <circle cx="0" cy="0" r="98" fill="none" stroke={C} strokeWidth="1.2" strokeDasharray="6 8" strokeOpacity="0.8" />
-          </g>
-          {/* Counter-Clockwise dial */}
-          <g>
-            <animateTransform 
-              attributeName="transform" 
-              type="rotate" 
-              from="360" 
-              to="0" 
-              dur="18s" 
-              repeatCount="indefinite" />
-            <circle cx="0" cy="0" r="72" fill="none" stroke="#FFFFFF" strokeWidth="1" strokeDasharray="20 15" strokeOpacity="0.9" />
-            <circle cx="0" cy="0" r="42" fill="none" stroke={C2} strokeWidth="1.5" strokeDasharray="4 4" />
-          </g>
-        </g>
-
-        {/* Outer spinning CCW dashed ring */}
-        <g transform="translate(240, 230) scale(1, 0.166)">
-          <g>
-            <animateTransform 
-              attributeName="transform" 
-              type="rotate" 
-              from="360" 
-              to="0" 
-              dur="12s" 
-              repeatCount="indefinite" />
-            <circle cx="0" cy="0" r="270" fill="none" stroke="rgba(0, 229, 200, 0.15)" strokeWidth="1.5" strokeDasharray="15 12" />
-          </g>
-        </g>
-
-        {/* ── 2. Beams & Cone ── */}
-        {/* Light Cone */}
-        <polygon points="180,230 300,230 245,150 235,150" fill="url(#cone-grad)" opacity="0.6" style={{ mixBlendMode: 'screen' }} />
-
-        {/* Central bright laser ray */}
-        <line x1="240" y1="230" x2="240" y2="135" stroke="#FFFFFF" strokeWidth="3" filter="url(#neon-glow)" />
-
-        {/* ── 3. Rising Particles ── */}
-        <g>
-          {[
-            { x: 230, r: 1.2, delay: '0s',   speed: '3s' },
-            { x: 250, r: 1.0, delay: '0.5s', speed: '2.5s' },
-            { x: 238, r: 1.5, delay: '1.2s', speed: '3.5s' },
-            { x: 242, r: 0.8, delay: '1.8s', speed: '2.8s' }
-          ].map((p, i) => (
-            <circle key={i} cx={p.x} cy="230" r={p.r} fill={C2}>
-              <animate attributeName="cy" from="230" to="120" dur={p.speed} begin={p.delay} repeatCount="indefinite" />
-              <animate attributeName="opacity" values="0;0.8;0" dur={p.speed} begin={p.delay} repeatCount="indefinite" />
-            </circle>
-          ))}
-        </g>
-
-        {/* ── 4. 3D Levitating V (centered at x=240, shifted to right) ── */}
-        <g>
-          <animateTransform
-            attributeName="transform"
-            type="translate"
-            values="0,0; 0,-15; 0,0"
-            dur="4.5s"
-            repeatCount="indefinite"
-          />
-          
-          {/* Logo Officiel VMIND en Lévitation (remplace l'alphabet V) */}
-          <image
-            href="/LOGO-VMIND.png"
-            x="165"
-            y="25"
-            width="150"
-            height="150"
-            preserveAspectRatio="xMidYMid meet"
-            filter="url(#neon-glow)"
-          />
-        </g>
-      </svg>
-    </div>
   );
 }
 
@@ -958,7 +770,10 @@ export default function LoginPage() {
           </p>
 
           {/* Holographic V */}
-          <HologramV />
+          {/* Same width as the text column, so the showcase shares its centre line; same space above and below */}
+          <div style={{ maxWidth: '540px', marginBottom: '38px' }}>
+            <LogoShowcase />
+          </div>
 
           {/* Feature cards */}
           <div style={{ display: 'flex', gap: '28px', maxWidth: '540px' }}>
@@ -967,8 +782,8 @@ export default function LoginPage() {
               { Icon: RefreshCw,  title: 'Rôles synchronisés',       desc: 'Profils et permissions alignés avec votre ERP' },
               { Icon: BarChart3,  title: 'ERP connecté\nen temps réel', desc: 'Données, KPI et décisions toujours à jour' },
             ].map(({ Icon, title, desc }) => (
-              <div key={title} style={{ flex: 1 }}>
-                <div className="feat-icon"><Icon size={19} color={cyan} /></div>
+              <div key={title} style={{ flex: 1, textAlign: 'center' }}>
+                <div className="feat-icon" style={{ margin: '0 auto 14px' }}><Icon size={19} color={cyan} /></div>
                 <h3 style={{ fontSize: '13px', fontWeight: 700, color: white, marginBottom: '6px', whiteSpace: 'pre-line', lineHeight: 1.35 }}>{title}</h3>
                 <p style={{ fontSize: '11.5px', color: muted, lineHeight: 1.55 }}>{desc}</p>
               </div>

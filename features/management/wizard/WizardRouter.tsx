@@ -9,6 +9,7 @@ import { WizardSupervisorView } from './WizardSupervisorView';
 import { WizardFinanceView } from './WizardFinanceView';
 import { WizardDirectionView } from './WizardDirectionView';
 import { WizardAchatsView } from './WizardAchatsView';
+import { WizardExploitationView } from './WizardExploitationView';
 
 interface WizardRouterProps {
   templateId: string;
@@ -42,6 +43,10 @@ export const WizardRouter: React.FC<WizardRouterProps> = ({ templateId, onCancel
 
   if (templateId === 'achats_supply') {
     return <WizardAchatsView templateId={templateId} onCancel={onCancel} agentToEdit={agentToEdit} initialStep={initialStep} />;
+  }
+
+  if (templateId === 'exploitation') {
+    return <WizardExploitationView templateId={templateId} onCancel={onCancel} agentToEdit={agentToEdit} initialStep={initialStep} />;
   }
 
   // Default to the original wizard for all other templates
