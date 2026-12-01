@@ -52,7 +52,7 @@ const SECTIONS: { g: string; items: SectionDef[] }[] = [
     { k: 'trend', t: 'Tendance des dépenses', d: 'Évolution sur les 6 derniers mois', on: true,
       rep: 'Un graphique en barres des 6 derniers mois, le dernier mis en avant.', ex: 'Six barres, le dernier mois au plus haut.' },
     { k: 'topsup', t: 'Principaux fournisseurs', d: 'Fournisseurs qui pèsent le plus dans les dépenses, et leur évolution', on: true,
-      rep: 'Un tableau des fournisseurs : dépenses, part du total, évolution. Le nombre de lignes se règle à l\'étape 2. Sert aussi à l\'alerte de dépendance.', ex: 'Compagnie maritime A : 318 000 TND, 33 % des dépenses, +24,2 %.' },
+      rep: 'Un tableau des fournisseurs : dépenses, part du total, évolution. Le nombre de fournisseurs cités se règle à l\'étape 2. Sert aussi à l\'alerte de dépendance.', ex: 'Compagnie maritime A : 318 000 TND, 33 % des dépenses, +24,2 %.' },
     { k: 'cat', t: 'Dépenses par catégorie', d: 'Répartition par catégorie de dépense (fret, manutention, transport…)', on: true,
       rep: 'Un tableau des catégories de dépense avec leur montant et leur part.', ex: 'Fret maritime : 402 000 TND, 42 %.' },
     { k: 'fx', t: 'Achats en devises', d: 'Factures en euros, dollars et autres devises, avec leur montant d\'origine', on: false,
@@ -78,16 +78,20 @@ const ALLSEC: SectionDef[] = SECTIONS.flatMap(g => g.items);
 interface GuideEntry { t: string; how: string; rep: string; blk?: string; na?: string }
 const FIELD_GUIDE: Record<string, GuideEntry> = {
   name: { t: 'Nom de l\'agent', how: 'Gardez le nom proposé ou précisez le site. Exemple : « Directeur des Achats - Radès ».', rep: 'Dans l\'en-tête de l\'email et sous le titre du rapport.', blk: 'meta' },
-  period: { t: 'Période analysée', how: 'Choisissez la période selon la fréquence d\'envoi : « Mois en cours, jusqu\'à la veille » pour un envoi chaque semaine (le cumul du mois avance à chaque email), « Mois précédent » pour un envoi chaque mois. « Semaine précédente » se compare seulement à l\'an dernier.', rep: 'Dans l\'objet de l\'email, sous le titre et dans la section « Dépenses de la période ».', blk: 'spend' },
+  period: { t: 'Période analysée', how: 'Choisissez la période selon la fréquence d\'envoi : « Mois en cours, jusqu\'à la veille » pour un envoi chaque semaine (le cumul du mois avance à chaque email), « Mois précédent » pour un envoi chaque mois. « Semaine précédente » se compare seulement à l\'an dernier. « Semestre en cours » va du 1er janvier (ou du 1er juillet) à la veille. « Dates au choix » analyse toujours les mêmes dates : utile pour un envoi immédiat.', rep: 'Dans l\'objet de l\'email, sous le titre et dans la section « Dépenses de la période ».', blk: 'spend' },
   compare: { t: 'Comparaison des dépenses', how: 'Cliquez sur un choix. Les dates indiquées sous chaque choix sont celles qui seront réellement comparées. « Aucune comparaison » affiche les montants seuls, sans alerte de hausse.', rep: 'Lignes « Période précédente » et « Même période l\'an dernier » de la section « Dépenses de la période », et la tuile des dépenses.', blk: 'spend' },
   delay: { t: 'Seuil de retard de livraison', how: 'Tapez un nombre de jours, de 1 à 365. Exemple : 3 signale une commande prévue le lundi et toujours pas reçue le jeudi.', rep: 'Filtre le tableau « Commandes en retard de livraison », la tuile et l\'alerte correspondantes.', blk: 'late' },
+  redlate: { t: 'Retard grave', how: 'Tapez un nombre de jours, de 1 à 365. Exemple : avec 30, l\'alerte « Retard de livraison » passe du orange au rouge dès qu\'une commande a 30 jours de retard ou plus.', rep: 'Couleur de l\'alerte « Retard de livraison » et de la tuile « Commandes en retard ».', blk: 'late' },
+  base: { t: 'Base des montants', how: 'Hors taxes si votre société récupère la TVA (cas le plus courant), toutes taxes comprises sinon. Le choix s\'applique aux commandes et aux dépenses.', rep: 'Montants des commandes et des dépenses, et libellé de la tuile « Dépenses ». La balance fournisseurs n\'est pas concernée.', blk: 'meta' },
   ontime: { t: 'Taux de livraison à l\'heure attendu', how: 'Tapez un pourcentage, de 1 à 100. Exemple : 90 veut dire au moins 36 commandes à l\'heure sur 40 reçues.', rep: 'En dessous de ce taux, la tuile « Livrées à l\'heure » passe en rouge et une alerte est envoyée.', blk: 'ontime' },
   thprev: { t: 'Hausse par rapport à la période précédente', how: 'Tapez un pourcentage. Exemple : 15 signale un fournisseur passé de 100 000 à 116 000 TND.', rep: 'Alertes de hausse, colonne « Évolution » des principaux fournisseurs, couleur de la tuile des dépenses.', blk: 'spend' },
   thyear: { t: 'Hausse par rapport à l\'an dernier', how: 'Tapez un pourcentage. Utile pour le fret, qui varie avec les saisons.', rep: 'Alerte de hausse par rapport à l\'an dernier, visible si cette comparaison est choisie à l\'étape 1.', blk: 'spend' },
   conc: { t: 'Part maximale d\'un fournisseur', how: 'Tapez un pourcentage, ou laissez vide pour ne pas surveiller. Exemple : avec 30, un fournisseur à 33 % des dépenses est signalé.', rep: 'Alerte de dépendance et action « Consulter un deuxième fournisseur ».', blk: 'topsup' },
   erpalert: { t: 'Alerte de paiement de l\'ERP', how: 'Laissez activé pour reprendre les fournisseurs que votre ERP classe déjà en alerte de paiement (ÉLEVÉ ou CRITIQUE).', rep: 'Ligne sous la section « Dettes fournisseurs », alerte rouge et action « Régler en priorité ».', blk: 'debt' },
   thlate: { t: 'Retard de paiement par fournisseur', how: 'Tapez un montant en TND, ou laissez vide. Exemple : 10 000 signale un fournisseur à qui on doit 12 400 TND en retard.', rep: 'Alerte rouge dans la liste des alertes.', blk: 'alerts' },
-  topn: { t: 'Longueur des listes', how: 'Tapez un nombre de 1 à 20. Cinq suffit pour une lecture rapide.', rep: 'Nombre de lignes de chaque tableau du rapport : fournisseurs, commandes et factures.', blk: 'topsup' },
+  topn: { t: 'Fournisseurs mis en avant', how: 'Tapez un nombre de 1 à 20. Exemple : avec 5, l\'email cite les 5 fournisseurs les plus en retard de livraison, les 5 qui pèsent le plus dans les dépenses, les 5 avec le plus de retard de paiement.', rep: 'Fournisseurs cités dans chaque section de l\'email. Le fichier Excel joint, s\'il est activé, donne la liste complète.', blk: 'topsup' },
+  dates: { t: 'Dates au choix', how: 'Choisissez le premier et le dernier jour analysés. « Au » ne peut pas dépasser la veille ; la période dure 2 ans au plus. Exemple : du 1er janvier au 31 mars 2026 pour le premier trimestre.', rep: 'Ces dates sont fixes : chaque email montre la même période. La comparaison se fait avec le même nombre de jours juste avant, ou les mêmes dates l\'an dernier.', blk: 'spend' },
+  excel: { t: 'Fichier Excel joint', how: 'Laissez activé pour recevoir aussi le rapport en fichier Excel : un onglet Synthèse (chiffres clés, alertes, actions), un onglet par section avec la liste complète des fournisseurs (50 au plus), et un onglet Informations.', rep: 'Pièce jointe « Rapport Achats … .xlsx » de l\'email.', blk: 'meta' },
   objspend: { t: 'Objectif de dépenses', how: 'Tapez un montant en TND, ou laissez vide. Exemple : 900 000.', rep: 'Ligne « atteint » ou « non atteint » dans la section « Objectifs ».', blk: 'objectives' },
   objlate: { t: 'Objectif de dettes en retard', how: 'Tapez un montant en TND, ou laissez vide. Exemple : 50 000.', rep: 'Ligne « atteint » ou « non atteint » dans la section « Objectifs ».', blk: 'objectives' },
   objontime: { t: 'Objectif de livraisons à l\'heure', how: 'Tapez un pourcentage, ou laissez vide. Exemple : 95.', rep: 'Ligne « atteint » ou « non atteint » dans la section « Objectifs ».', blk: 'objectives' },
@@ -98,7 +102,7 @@ const FIELD_GUIDE: Record<string, GuideEntry> = {
   tone: { t: 'Ton de la synthèse', how: '« Factuel » expose la situation puis les actions. « Direct » commence par la décision à prendre.', rep: 'Section « Synthèse » : une ligne « À décider » apparaît en tête avec le ton direct.', blk: 'synth' },
   length: { t: 'Longueur de la synthèse', how: 'Courte : le constat et 2 actions. Standard : constat, causes probables et 3 actions. Détaillée : avec les points de vigilance et jusqu\'à 5 actions.', rep: 'Sections « Synthèse » et « Actions recommandées ».', blk: 'synth' },
   instr: { t: 'Consigne à l\'agent', how: 'Écrivez une phrase simple, ou laissez vide. Exemple : « Ne pas tenir compte des fournisseurs du groupe. »', rep: 'Oriente la synthèse et les actions, jamais les chiffres.', blk: 'actions' },
-  skills: { t: 'Règles utilisées', how: 'Rien à choisir : à chaque envoi, l\'IA lit les skills installés dans votre espace et prend celui qui correspond au rapport Achats et à votre ERP. Pour changer les règles, installez, désactivez ou créez un skill dans l\'écran Skills.', rep: 'Le nom et la version du skill utilisé sont indiqués en bas de l\'email.', blk: 'meta' },
+  skills: { t: 'ERP lu par l\'agent', how: 'Rien à faire si un seul ERP est connecté. Si plusieurs ERP sont connectés, choisissez celui dont l\'agent lit les données : il lira toujours celui-là. Les règles du rapport sont choisies par l\'IA à chaque envoi, selon cet ERP.', rep: 'Toutes les données du rapport viennent de cet ERP. Les règles utilisées sont indiquées en bas de l\'email.', blk: 'meta' },
   runnow: { t: 'Déployer et exécuter maintenant', how: 'L\'agent est enregistré et lancé tout de suite : utile pour vérifier le rapport réel dès aujourd\'hui.', rep: 'Un premier email part maintenant aux destinataires, puis les envois suivent la planification.', blk: 'meta' },
   deployonly: { t: 'Déployer', how: 'L\'agent est enregistré sans être lancé. Il travaillera à la prochaine date prévue par vos règles.', rep: 'Aucun email maintenant ; le premier part selon la planification.', blk: 'meta' },
 };
@@ -112,9 +116,10 @@ const STEP_GUIDE: Record<number, GuideEntry> = {
   4: { t: 'Le ton, puis la vérification', how: 'Réglez la synthèse, relisez le récapitulatif, puis choisissez : déployer et exécuter maintenant, ou déployer uniquement.', rep: 'Le rapport à droite montre la mise en page de l\'email ; les chiffres sont calculés depuis votre ERP à chaque envoi.' },
 };
 
-type NumKey = 'delay' | 'ontime' | 'thprev' | 'thyear' | 'conc' | 'thlate' | 'topn' | 'objspend' | 'objlate' | 'objontime';
+type NumKey = 'delay' | 'redlate' | 'ontime' | 'thprev' | 'thyear' | 'conc' | 'thlate' | 'topn' | 'objspend' | 'objlate' | 'objontime';
 const NUM_RULES: Record<NumKey, { min: number; max: number; req: boolean; msg: string }> = {
   delay: { min: 1, max: 365, req: true, msg: 'Entre 1 et 365 jours.' },
+  redlate: { min: 1, max: 365, req: true, msg: 'Entre 1 et 365 jours.' },
   ontime: { min: 1, max: 100, req: true, msg: 'Entre 1 et 100 %.' },
   thprev: { min: 1, max: 1000, req: true, msg: 'Un pourcentage supérieur à 0.' },
   thyear: { min: 1, max: 1000, req: true, msg: 'Un pourcentage supérieur à 0.' },
@@ -137,6 +142,18 @@ const newRule = (): Rule => ({ interval: 'Weeks', daysBetween: 1, weeksBetween: 
 
 /* ───────────────────────── Utilitaires ───────────────────────── */
 
+/* Erreur technique (HTML, code HTTP, message anglais…) → phrase simple pour l'utilisateur. */
+function messageClair(err: any, etape: 'enregistrer' | 'lancer'): string {
+  const t = String(err?.message || err || '').toLowerCase();
+  const reessayer = 'Réessayez dans quelques minutes ; si le problème continue, prévenez votre administrateur.';
+  if (/failed to fetch|networkerror|load failed|err_connection|err_network/.test(t)) return 'VMIND ne répond pas pour le moment. Vérifiez votre connexion internet, puis réessayez.';
+  if (/erp_connector_required|aucun connecteur erp|erp_non_connecte|aucun erp connect/.test(t)) return 'Aucun ERP n\'est connecté. Connectez votre ERP dans Intégrations, puis réessayez.';
+  if (/\b401\b|unauthori|non authentifi|session expir/.test(t)) return 'Votre session a expiré. Reconnectez-vous, puis réessayez.';
+  if (/\b403\b|access denied|forbidden|not the owner|permissions insuffisantes/.test(t)) return 'Vous n\'avez pas les droits nécessaires sur cet agent.';
+  if (etape === 'lancer') return `L'agent est bien enregistré, mais le premier rapport n'a pas pu partir : le service qui prépare les rapports ne répond pas pour le moment. ${reessayer}`;
+  return `L'agent n'a pas pu être enregistré. ${reessayer}`;
+}
+const nomAuHasard = () => `Directeur des Achats - ${Math.random().toString(36).substring(2, 8).toUpperCase().padEnd(6, 'X')}`;
 const nf = (n: number) => Math.round(n).toLocaleString('fr-FR').replace(/[  ]/g, ' ');
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const emailOk = (v: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
@@ -145,7 +162,8 @@ const hhmm = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m
 function monthsAgo(n: number) { const t = new Date(); const d = new Date(t.getFullYear(), t.getMonth() - n, 1); return { m: d.getMonth(), y: d.getFullYear() }; }
 const lbl = (p: { m: number; y: number }) => MOIS[p.m] + ' ' + p.y;
 
-type Period = 'prev_week' | 'prev_month' | 'cur_month' | 'cur_quarter' | 'cur_year';
+type Period = 'prev_week' | 'prev_month' | 'cur_month' | 'cur_quarter' | 'cur_semester' | 'cur_year' | 'custom';
+const PERIODES: readonly Period[] = ['prev_week', 'prev_month', 'cur_month', 'cur_quarter', 'cur_semester', 'cur_year', 'custom'];
 type Compare = 'both' | 'prev' | 'lastyear' | 'none';
 /* « du 9 au 15 novembre 2026 » ou « du 26 octobre au 1 novembre 2026 » */
 function semaine(lundi: Date) {
@@ -153,8 +171,31 @@ function semaine(lundi: Date) {
   const memeMois = d.getMonth() === lundi.getMonth() && d.getFullYear() === lundi.getFullYear();
   return `du ${lundi.getDate()}${memeMois ? '' : ' ' + MOIS[lundi.getMonth()] + (d.getFullYear() !== lundi.getFullYear() ? ' ' + lundi.getFullYear() : '')} au ${d.getDate()} ${MOIS[d.getMonth()]} ${d.getFullYear()}`;
 }
-function periodInfo(v: Period) {
+/* Dates locales (AAAA-MM-JJ) : mêmes calculs que le nœud n8n « Préparer » (référence = veille du jour d'envoi). */
+const isoJour = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const lireIso = (s: string): Date | null => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); if (!m) return null; const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])); return isNaN(d.getTime()) ? null : d; };
+const plusJours = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const ecartJours = (a: Date, b: Date) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
+const moinsUnAn = (d: Date) => new Date(d.getFullYear() - 1, d.getMonth(), d.getDate());
+const jourTexte = (d: Date) => `${d.getDate()} ${MOIS[d.getMonth()]} ${d.getFullYear()}`;
+const duAu = (a: Date, b: Date) => `du ${jourTexte(a)} au ${jourTexte(b)}`;
+const veilleDuJour = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1); };
+function periodInfo(v: Period, dateDebut = '', dateFin = '') {
   const t = new Date(), y = t.getFullYear(), q = Math.floor(t.getMonth() / 3) + 1;
+  if (v === 'cur_semester') {
+    const R = veilleDuJour(), s = R.getMonth() < 6 ? 1 : 2;
+    const deb = new Date(R.getFullYear(), s === 1 ? 0 : 6, 1);
+    const pDeb = new Date(deb.getFullYear(), deb.getMonth() - 6, 1);
+    const pFinBrut = plusJours(pDeb, ecartJours(deb, R)), limite = plusJours(deb, -1);
+    const pFin = pFinBrut > limite ? limite : pFinBrut;
+    return { name: `semestre ${s} de ${R.getFullYear()} jusqu'à la veille`, prev: duAu(pDeb, pFin), year: duAu(moinsUnAn(deb), moinsUnAn(R)) };
+  }
+  if (v === 'custom') {
+    const a = lireIso(dateDebut), b = lireIso(dateFin);
+    if (!a || !b || a > b) return { name: 'dates au choix (à compléter)', prev: 'même nombre de jours juste avant', year: 'mêmes dates l\'an dernier' };
+    const pFin = plusJours(a, -1), pDeb = plusJours(pFin, -ecartJours(a, b));
+    return { name: duAu(a, b), prev: duAu(pDeb, pFin), year: duAu(moinsUnAn(a), moinsUnAn(b)) };
+  }
   if (v === 'prev_week') {
     // Semaine complète (lundi à dimanche) qui précède l'envoi.
     const lundi = new Date(t.getFullYear(), t.getMonth(), t.getDate() - ((t.getDay() + 6) % 7) - 7);
@@ -164,7 +205,7 @@ function periodInfo(v: Period) {
   }
   if (v === 'prev_month') { const a = monthsAgo(1), b = monthsAgo(2); return { name: lbl(a), prev: lbl(b), year: lbl({ m: a.m, y: a.y - 1 }) }; }
   if (v === 'cur_month') { const a = monthsAgo(0), b = monthsAgo(1); return { name: lbl(a) + ' jusqu\'à la veille', prev: 'même nombre de jours en ' + MOIS[b.m], year: 'même nombre de jours en ' + MOIS[a.m] + ' ' + (a.y - 1) }; }
-  if (v === 'cur_quarter') { const pq = q === 1 ? 4 : q - 1, py = q === 1 ? y - 1 : y; return { name: `trimestre ${q} de ${y}`, prev: `trimestre ${pq} de ${py}`, year: `trimestre ${q} de ${y - 1}` }; }
+  if (v === 'cur_quarter') { const pq = q === 1 ? 4 : q - 1, py = q === 1 ? y - 1 : y; return { name: `trimestre ${q} de ${y}`, prev: `même nombre de jours du trimestre ${pq} de ${py}`, year: `trimestre ${q} de ${y - 1}` }; }
   return { name: `année ${y} jusqu'à la veille`, prev: `même période en ${y - 1}`, year: `même période en ${y - 1}` };
 }
 
@@ -196,20 +237,29 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
   const [showPreview, setShowPreview] = useState(true);
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
 
-  const [name, setName] = useState<string>(String((isEdit && (agentToEdit.agent_name || agentToEdit.nom)) || 'Directeur des Achats - Siège'));
+  // Nom : celui de l'agent en modification ; sinon généré au hasard (comme l'agent Prospection) pour qu'il soit unique.
+  // Généré après le premier affichage pour éviter un écart entre le rendu serveur et le navigateur.
+  const [name, setName] = useState<string>(isEdit ? String(agentToEdit.agent_name || agentToEdit.nom || '') : '');
+  useEffect(() => { if (!isEdit) setName(n => n || nomAuHasard()); }, [isEdit]);
   // Par défaut : envoi chaque semaine (newRule) → « Mois en cours, jusqu'à la veille » : le cumul avance à chaque email
   // et se compare au mois précédent et à l'an dernier (comparaison fiable, contrairement à semaine contre semaine).
-  const [period, setPeriod] = useState<Period>(pick(ac?.period, ['prev_week', 'prev_month', 'cur_month', 'cur_quarter', 'cur_year'] as const, 'cur_month'));
-  const [compare, setCompare] = useState<Compare>(pick(ac?.compare, ['both', 'prev', 'lastyear', 'none'] as const, 'both'));
+  const [period, setPeriod] = useState<Period>(pick(ac?.period, PERIODES, 'cur_month'));
+  // Dates au choix (format AAAA-MM-JJ) : par défaut du 1er du mois à la veille.
+  const [dateDebut, setDateDebut] = useState<string>(() => lireIso(ac?.date_debut) ? String(ac.date_debut) : isoJour(new Date(veilleDuJour().getFullYear(), veilleDuJour().getMonth(), 1)));
+  const [dateFin, setDateFin] = useState<string>(() => lireIso(ac?.date_fin) ? String(ac.date_fin) : isoJour(veilleDuJour()));
+  // Nouvel agent : aucune comparaison au départ. En modification : le choix enregistré est repris tel quel.
+  const [compare, setCompare] = useState<Compare>(pick(ac?.compare, ['both', 'prev', 'lastyear', 'none'] as const, 'none'));
   const [secOn, setSecOn] = useState<Record<string, boolean>>(() => Object.fromEntries(ALLSEC.map(i => [i.k, i.na ? false : Array.isArray(ac?.sections) ? ac.sections.includes(i.k) : i.on])));
 
   const [nums, setNums] = useState<Record<NumKey, string>>(() => {
-    const d: Record<NumKey, string> = { delay: '3', ontime: '90', thprev: '15', thyear: '20', conc: '30', thlate: '', topn: '5', objspend: '', objlate: '', objontime: '' };
+    const d: Record<NumKey, string> = { delay: '3', redlate: '30', ontime: '90', thprev: '15', thyear: '20', conc: '30', thlate: '', topn: '5', objspend: '', objlate: '', objontime: '' };
     const th = ac?.thresholds && typeof ac.thresholds === 'object' ? ac.thresholds : {};
     for (const k of Object.keys(d) as NumKey[]) if (th[k] !== undefined && th[k] !== null) d[k] = String(th[k]);
     return d;
   });
   const [erpAlert, setErpAlert] = useState(ac ? ac.erp_payment_alert !== false : true);
+  // Base des montants des commandes et des dépenses : hors taxes par défaut (société qui récupère la TVA).
+  const [base, setBase] = useState<'HT' | 'TTC'>(String(ac?.base_montant || '').toUpperCase() === 'TTC' ? 'TTC' : 'HT');
 
   const [rcp, setRcp] = useState<{ to: string[]; cc: string[] }>(() => ({
     to: Array.isArray(ac?.recipients?.to) ? ac.recipients.to.map(String) : [],
@@ -221,33 +271,49 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
     ? ac.regles_assistant.map((r: any) => ({ ...newRule(), ...r, weekdays: Array.isArray(r?.weekdays) && r.weekdays.length ? r.weekdays : newRule().weekdays }))
     : [newRule()]));
   const [send, setSend] = useState<'always' | 'alerts'>(pick(ac?.send, ['always', 'alerts'] as const, 'always'));
+  // Fichier Excel joint : activé au départ ; repris de la configuration en modification.
+  const [excel, setExcel] = useState<boolean>(ac && typeof ac.excel === 'boolean' ? ac.excel : true);
 
   const [tone, setTone] = useState<'factual' | 'direct'>(pick(ac?.tone, ['factual', 'direct'] as const, 'factual'));
   const [length, setLength] = useState<'short' | 'standard' | 'long'>(pick(ac?.length, ['short', 'standard', 'long'] as const, 'standard'));
   const [instr, setInstr] = useState<string>(typeof ac?.instructions === 'string' ? ac.instructions : '');
 
-  /* ERP connecté et skills disponibles (backend). Le choix du skill est fait par l'IA à chaque envoi. */
-  type InfoRegles = { etat: 'chargement' | 'ok' | 'aucun_erp' | 'aucun_skill' | 'erreur'; erp?: string; skills?: { slug: string; titre: string; version: number }[] };
-  const [regles, setRegles] = useState<InfoRegles>({ etat: 'chargement' });
+  /* ERP lu par l'agent (backend) : connexions ERP de l'utilisateur, la connexion active d'abord, rien d'écrit en dur.
+     Un seul ERP : une phrase. Plusieurs : l'utilisateur choisit, et l'agent lit toujours celui-là. Le skill reste choisi par l'IA à chaque envoi. */
+  type Connexion = { id: number | null; erp: string; libelle: string; active: boolean; nb_skills: number };
+  type InfoRegles = { etat: 'chargement' | 'ok' | 'aucun_erp' | 'erreur'; connexions: Connexion[] };
+  const [regles, setRegles] = useState<InfoRegles>({ etat: 'chargement', connexions: [] });
+  const [connexionId, setConnexionId] = useState<number | null>(ac && ac.connexion_id !== undefined && ac.connexion_id !== null && ac.connexion_id !== '' ? Number(ac.connexion_id) : null);
   useEffect(() => {
     let actif = true;
     const base = process.env.NEXT_PUBLIC_API_URL || 'https://localhost:3001';
+    const nomErp = (e: string) => ({ tralis: 'TraLIS', odoo: 'Odoo', sage: 'Sage', sap: 'SAP', netsuite: 'NetSuite' } as Record<string, string>)[e] || (e ? e.charAt(0).toUpperCase() + e.slice(1) : 'ERP');
     secureFetch(`${base}/api/achats/skills-disponibles`, { method: 'GET' })
       .then(r => r.json())
       .then((d: any) => {
         if (!actif) return;
-        if (!d || (!d.ok && d.code === 'ERP_NON_CONNECTE')) setRegles({ etat: 'aucun_erp' });
-        else if (!d.ok) setRegles({ etat: 'erreur' });
-        else setRegles({ etat: Array.isArray(d.skills) && d.skills.length ? 'ok' : 'aucun_skill', erp: String(d.erp || ''), skills: Array.isArray(d.skills) ? d.skills : [] });
+        if (!d || (!d.ok && d.code === 'ERP_NON_CONNECTE')) setRegles({ etat: 'aucun_erp', connexions: [] });
+        else if (!d.ok) setRegles({ etat: 'erreur', connexions: [] });
+        else {
+          const cx: Connexion[] = Array.isArray(d.connexions) && d.connexions.length
+            ? d.connexions.map((c: any) => ({ id: Number(c.id), erp: String(c.erp || ''), libelle: String(c.libelle || nomErp(String(c.erp || ''))), active: Boolean(c.active), nb_skills: Number(c.nb_skills) || 0 }))
+            : [{ id: null, erp: String(d.erp || ''), libelle: nomErp(String(d.erp || '')), active: true, nb_skills: Array.isArray(d.skills) ? d.skills.length : 0 }];
+          setRegles({ etat: 'ok', connexions: cx });
+        }
       })
-      .catch(() => { if (actif) setRegles({ etat: 'erreur' }); });
+      .catch(() => { if (actif) setRegles({ etat: 'erreur', connexions: [] }); });
     return () => { actif = false; };
   }, []);
-  const erpNom = (regles.erp || '').toUpperCase();
+  const nbConnexions = regles.connexions.length;
+  // ERP de l'agent : celui enregistré s'il est toujours connecté, sinon la connexion active.
+  const connexionChoisie = regles.connexions.find(c => c.id !== null && c.id === connexionId) || regles.connexions[0] || null;
+  const connexionPerdue = isEdit && connexionId !== null && regles.etat === 'ok' && !regles.connexions.some(c => c.id === connexionId);
+  const erpNom = connexionChoisie?.libelle || '';
+  const sansSkill = regles.etat === 'ok' && !!connexionChoisie && connexionChoisie.nb_skills === 0;
   const blocageRegles = regles.etat === 'aucun_erp'
     ? 'Aucun ERP connecté : connectez votre ERP dans Intégrations avant de déployer l\'agent.'
-    : regles.etat === 'aucun_skill'
-      ? `Aucun skill de votre espace n'est disponible pour votre ERP (${erpNom}) : installez un skill Achats depuis l'écran Skills, ou créez le vôtre.`
+    : sansSkill
+      ? `Aucun skill de votre espace n'est disponible pour ${erpNom} : installez un skill Achats depuis l'écran Skills, ou créez le vôtre.`
       : '';
 
   const [guideKey, setGuideKey] = useState<string | null>(null);
@@ -278,19 +344,31 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
   const [showNumErr, setShowNumErr] = useState<Record<string, boolean>>({});
   /* Étape 2 : seuls les réglages des sections actives sont affichés et contrôlés. */
   const numVisible = (k: NumKey): boolean => ({
-    delay: !!secOn.late, ontime: !!secOn.ontime, objontime: !!secOn.ontime,
+    delay: !!secOn.late, redlate: !!secOn.late, ontime: !!secOn.ontime, objontime: !!secOn.ontime,
     thprev: !!(secOn.spend || secOn.topsup), thyear: !!(secOn.spend || secOn.topsup), conc: !!secOn.topsup, objspend: !!secOn.spend,
     thlate: !!secOn.debt, objlate: !!secOn.debt, topn: true,
   } as Record<NumKey, boolean>)[k];
 
-  const p = periodInfo(period);
+  const p = periodInfo(period, dateDebut, dateFin);
+  /* Dates au choix : « Du » ≤ « Au » ≤ veille, 2 ans au plus. */
+  const veilleIso = isoJour(veilleDuJour());
+  const dateErr = (() => {
+    if (period !== 'custom') return '';
+    const a = lireIso(dateDebut), b = lireIso(dateFin), v = veilleDuJour();
+    if (!a || !b) return 'Choisissez les deux dates.';
+    if (a > b) return 'La date « Du » doit être avant la date « Au ».';
+    if (b > v) return `La date « Au » ne peut pas dépasser la veille (${jourTexte(v)}).`;
+    if (ecartJours(a, b) > 730) return 'La période dure 2 ans au plus.';
+    return '';
+  })();
   /* Période et fréquence d'envoi doivent aller ensemble, sinon les emails répètent les mêmes dépenses (ou en oublient). */
-  const PERIODE_LIB: Record<Period, string> = { prev_week: 'Semaine précédente', prev_month: 'Mois précédent', cur_month: 'Mois en cours, jusqu\'à la veille', cur_quarter: 'Trimestre en cours, jusqu\'à la veille', cur_year: 'Année en cours, jusqu\'à la veille' };
+  const PERIODE_LIB: Record<Period, string> = { prev_week: 'Semaine précédente', prev_month: 'Mois précédent', cur_month: 'Mois en cours, jusqu\'à la veille', cur_quarter: 'Trimestre en cours, jusqu\'à la veille', cur_semester: 'Semestre en cours, jusqu\'à la veille', cur_year: 'Année en cours, jusqu\'à la veille', custom: 'Dates au choix' };
   const conseilPeriode = (() => {
     if (!rules.length) return null;
     const rang = (r: Rule) => (r.interval === 'Months' ? 2 : r.interval === 'Weeks' ? 1 : 0);   // 0 : plusieurs fois par semaine
     const fq = Math.min(...rules.map(rang));
     const c = (texte: string, periode: Period) => ({ texte, periode, libelle: PERIODE_LIB[periode] });
+    if (period === 'custom') return c(`Dates fixes : chaque email planifié montrera la même période (${p.name}). Pour un suivi qui avance à chaque envoi, choisissez une période glissante.`, 'cur_month');
     if (fq === 0 && (period === 'prev_week' || period === 'prev_month')) return c(`Envoi plusieurs fois par semaine avec « ${PERIODE_LIB[period]} » : plusieurs emails de suite montreront les mêmes dépenses.`, 'cur_month');
     if (fq === 1 && period === 'prev_month') return c('Envoi chaque semaine avec « Mois précédent » : les emails d\'un même mois montreront les mêmes dépenses.', 'cur_month');
     if (fq === 2 && period === 'prev_week') return c('Envoi chaque mois avec « Semaine précédente » : les dépenses des autres semaines du mois ne seront dans aucun rapport.', 'prev_month');
@@ -377,7 +455,7 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
 
   /* Navigation entre étapes */
   const stepValid = (s: number): boolean => {
-    if (s === 1) { const ok = name.trim() !== ''; setNameErr(ok ? '' : 'Donnez un nom à l\'agent.'); return ok && activeSections.length > 0; }
+    if (s === 1) { const ok = name.trim() !== ''; setNameErr(ok ? '' : 'Donnez un nom à l\'agent.'); return ok && activeSections.length > 0 && !dateErr; }
     if (s === 2) {
       const errs = (Object.keys(NUM_RULES) as NumKey[]).filter(k => numVisible(k) && numError(k));
       setShowNumErr(Object.fromEntries((Object.keys(NUM_RULES) as NumKey[]).map(k => [k, true])));
@@ -422,10 +500,26 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
 
   /* Déploiement : même chemin que le Recouvrement (/api/deploy-agent), workflow n8n « VMIND - Agent Achats » */
   const deploy = async (mode: 'run_now' | 'deploy_only') => {
-    if (!stepValid(1)) { setStep(1); showToast(activeSections.length === 0 ? 'Activez au moins une section du rapport.' : 'Donnez un nom à l\'agent.', 'warning'); return; }
+    if (!stepValid(1)) { setStep(1); showToast(activeSections.length === 0 ? 'Activez au moins une section du rapport.' : dateErr || 'Donnez un nom à l\'agent.', 'warning'); return; }
     if (!stepValid(3)) { go(3); return; }
     if (blocageRegles) { setStep(1); showToast(blocageRegles, 'warning', 9000); return; }
     setDeploying(mode);
+    // Nouvel agent : le nom doit être libre (vérification en lecture seule, même route que l'agent Prospection).
+    if (!isEdit) {
+      let libre: boolean | null = null;
+      try {
+        const base = process.env.NEXT_PUBLIC_API_URL || 'https://localhost:3001';
+        const r = await secureFetch(`${base}/api/prospect-agent/check-name/${encodeURIComponent(name.trim())}`, { method: 'GET' });
+        const d: any = await r.json().catch(() => null);
+        if (r.ok && d && typeof d.available === 'boolean') libre = d.available;
+      } catch { libre = null; }
+      if (libre !== true) {
+        setDeploying(null); setStep(1);
+        const msg = libre === false ? 'Un agent porte déjà ce nom : choisissez-en un autre ou cliquez sur « Autre nom ».' : 'La disponibilité du nom n\'a pas pu être vérifiée. Réessayez dans un instant.';
+        setNameErr(msg); showToast(msg, 'warning', 7000);
+        return;
+      }
+    }
     // Règles de l'assistant → format lu par le planificateur du backend (convertToCron).
     const heure = (h: number) => (h === 0 ? '12am' : h < 12 ? `${h}am` : h === 12 ? '12pm' : `${h - 12}pm`);
     const reglesBackend = rules.map(r => ({
@@ -440,13 +534,18 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
       agent_name: name.trim(), run_mode: 'achats_supply', template_id: 'achats_supply', action: mode, workflow_timezone: timezone,
       achats_config: {
         period, compare, sections: activeSections.map(s => s.k), thresholds: nums, erp_payment_alert: erpAlert, recipients: rcp,
-        send, tone, length, instructions: instr, regles_assistant: rules,
+        send, tone, length, instructions: instr, regles_assistant: rules, excel, base_montant: base,
+        // ERP choisi : seulement s'il y en a plusieurs (avec un seul ERP, l'agent suit la connexion active).
+        ...(nbConnexions > 1 && connexionChoisie && connexionChoisie.id !== null ? { connexion_id: connexionChoisie.id } : {}),
+        ...(period === 'custom' ? { date_debut: dateDebut, date_fin: dateFin } : {}),
         ...(/^\d{4}-\d{2}-\d{2}$/.test(dateTest) ? { date_reference: dateTest } : {}),
       },
       trigger_rules: reglesBackend,
     };
+    let enregistre = false;   // pour dire à l'utilisateur si l'agent est enregistré quand seul le lancement échoue
     try {
       await deployAgent(config);
+      enregistre = true;
       if (mode === 'run_now') await runAgentNow(config.agent_name);
       showToast(isEdit
         ? (mode === 'run_now' ? `Configuration de « ${name.trim()} » enregistrée. Le rapport est en préparation et sera envoyé à ${rcp.to.join(', ')} dans quelques minutes.` : `Configuration de « ${name.trim()} » enregistrée. Envoi prévu ${rules.map(ruleText).join(' ; ')}.`)
@@ -455,8 +554,9 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
         : `Agent « ${name.trim()} » déployé. Envoi prévu ${rules.map(ruleText).join(' ; ')}.`, 'success', 7000);
       onCancel();
     } catch (err: any) {
+      // Le détail technique reste dans la console du navigateur ; l'utilisateur lit une phrase simple.
       console.error('[Agent Achats] Déploiement :', err);
-      showToast(`Déploiement impossible : ${err?.message || 'erreur inconnue'}`, 'error', 9000);
+      showToast(messageClair(err, enregistre ? 'lancer' : 'enregistrer'), 'error', 12000);
     } finally {
       setDeploying(null);
     }
@@ -465,7 +565,7 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
   /* Récapitulatif */
   const recapRows: [string, React.ReactNode, number, string][] = (() => {
     const th: string[] = [];
-    if (secOn.late) th.push(`retard de livraison dès ${val('delay') ?? '—'} jours`);
+    if (secOn.late) th.push(`retard de livraison dès ${val('delay') ?? '—'} jours (rouge dès ${val('redlate') ?? '—'} jours)`);
     if (secOn.ontime) th.push(`livraisons à l'heure au moins ${val('ontime') ?? '—'} %`);
     if (secOn.spend || secOn.topsup) th.push(`hausse au-delà de ${val('thprev') ?? '—'} % par rapport à la période précédente et ${val('thyear') ?? '—'} % par rapport à l'an dernier`);
     if (secOn.topsup && conc !== null) th.push(`un fournisseur au-delà de ${conc} % des dépenses`);
@@ -478,14 +578,16 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
     if (secOn.ontime && val('objontime') !== null) obj.push(`livraisons à l'heure au moins ${val('objontime')} %`);
     return [
       ['Agent', name, 1, 'aw-name'],
-      ['Règles', regles.etat === 'ok' ? `choisies par l'IA à chaque envoi parmi ${regles.skills!.length} skill${regles.skills!.length > 1 ? 's' : ''} de votre espace (ERP ${erpNom})` : (blocageRegles || 'vérifiées à chaque envoi'), 1, 'aw-name'],
+      ['Données', regles.etat === 'ok' && !blocageRegles ? `lues dans votre ERP ${erpNom}` : (blocageRegles || 'ERP vérifié à chaque envoi'), 1, nbConnexions > 1 ? 'aw-erp' : 'aw-name'],
       ['Période', compare === 'none' ? `${p.name}, sans comparaison` : `${p.name}, comparée à ${cmpLabel}`, 1, 'aw-period'],
       ['Sections', `${activeSections.length} : ${activeSections.map(i => i.t).join(', ')}`, 1, 'sec-late'],
       ['Alertes', th.length ? th.join(' · ') : 'aucune avec les sections choisies', 2, secOn.late ? 'aw-delay' : 'aw-topn'],
-      ['Listes', `${val('topn') ?? '—'} lignes par tableau`, 2, 'aw-topn'],
+      ['Fournisseurs cités', `les ${val('topn') ?? '—'} premiers de chaque section`, 2, 'aw-topn'],
       ['Objectifs', obj.length ? obj.join(' · ') : 'aucun', 2, 'aw-objspend'],
       ['Destinataires', rcp.to.join(', ') + (rcp.cc.length ? ` · en copie : ${rcp.cc.join(', ')}` : ''), 3, 'aw-to'],
       ['Envoi', rules.map(ruleText).join(' ; ') + (send === 'alerts' ? ', seulement en cas d\'alerte' : ''), 3, 'aw-r0-interval'],
+      ['Montants', base === 'TTC' ? 'toutes taxes comprises (commandes et dépenses)' : 'hors taxes (commandes et dépenses)', 3, 'aw-excel'],
+      ['Pièce jointe', excel ? 'fichier Excel du rapport (synthèse et un onglet par section)' : 'aucune', 3, 'aw-excel'],
       ['Synthèse', `${tone === 'factual' ? 'factuelle' : 'directe'}, ${{ short: 'courte', standard: 'standard', long: 'détaillée' }[length]}${instr.trim() ? ` · consigne : « ${instr.trim()} »` : ''}`, 4, 'aw-instr'],
     ];
   })();
@@ -578,18 +680,24 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
               <label className="aw-lbl" htmlFor="aw-name">Nom de l&apos;agent *</label>
               <input id="aw-name" className={`aw-inp${nameErr ? ' bad' : ''}`} value={name} readOnly={isEdit} {...f('name')} onChange={e => { if (isEdit) return; setName(e.target.value); setNameErr(''); }} />
               {nameErr && <div className="aw-ferr">{nameErr}</div>}
+              {!isEdit && <div className="aw-help">Nom proposé au hasard pour être unique ; vous pouvez le modifier. <button type="button" className="aw-gbtn" onClick={() => { setName(nomAuHasard()); setNameErr(''); }}>↻ Autre nom</button></div>}
               {isEdit && <div className="aw-help">Le nom ne change pas en modification : un autre nom créerait un second agent.</div>}
             </div>
             <div className="aw-card" onMouseEnter={() => openGuide('skills')}>
-              <h2 className="aw-ct">Règles utilisées</h2>
-              {regles.etat === 'chargement' && <p className="aw-cs">Vérification de votre ERP et de vos skills…</p>}
-              {regles.etat === 'ok' && (<>
-                <p className="aw-cs">ERP connecté : <b>{erpNom}</b>. À chaque envoi, l&apos;IA choisit elle-même les règles du rapport Achats parmi les skills de votre espace compatibles avec cet ERP.</p>
-                <div className="aw-help">Skills disponibles : {regles.skills!.slice(0, 6).map(s => `${s.titre} (v${s.version})`).join(', ')}{regles.skills!.length > 6 ? ` et ${regles.skills!.length - 6} autre${regles.skills!.length - 6 > 1 ? 's' : ''}` : ''}.</div>
+              <h2 className="aw-ct">Données de l&apos;ERP</h2>
+              {regles.etat === 'chargement' && <p className="aw-cs">Vérification de votre ERP…</p>}
+              {regles.etat === 'ok' && nbConnexions === 1 && <p className="aw-cs">Données lues dans votre ERP : <b>{erpNom}</b>.</p>}
+              {regles.etat === 'ok' && nbConnexions > 1 && (<>
+                <label className="aw-lbl" htmlFor="aw-erp">Données lues dans</label>
+                <select id="aw-erp" className="aw-inp" value={connexionChoisie?.id ?? ''} {...f('skills')} onChange={e => setConnexionId(Number(e.target.value))}>
+                  {regles.connexions.map(c => <option key={String(c.id)} value={c.id ?? ''}>{c.libelle}{c.active ? ' (connexion active)' : ''}</option>)}
+                </select>
+                <div className="aw-help">Vous avez {nbConnexions} ERP connectés : l&apos;agent lira toujours celui choisi ici.</div>
               </>)}
+              {connexionPerdue && <div className="aw-warnbox">⚠ L&apos;ERP choisi auparavant pour cet agent n&apos;est plus connecté. En enregistrant, l&apos;agent lira {erpNom}.</div>}
               {regles.etat === 'aucun_erp' && <div className="aw-warnbox">⚠ Aucun ERP connecté. <a href="/integrations">Connecter mon ERP dans Intégrations</a></div>}
-              {regles.etat === 'aucun_skill' && <div className="aw-warnbox">⚠ Aucun skill de votre espace n&apos;est disponible pour votre ERP ({erpNom}). Installez un skill Achats depuis l&apos;écran Skills, ou créez le vôtre.</div>}
-              {regles.etat === 'erreur' && <p className="aw-cs">Vos skills n&apos;ont pas pu être vérifiés pour l&apos;instant ; l&apos;agent les vérifiera à chaque envoi.</p>}
+              {sansSkill && <div className="aw-warnbox">⚠ Aucun skill de votre espace n&apos;est disponible pour {erpNom}. Installez un skill Achats depuis l&apos;écran Skills, ou créez le vôtre.</div>}
+              {regles.etat === 'erreur' && <p className="aw-cs">Votre ERP n&apos;a pas pu être vérifié pour l&apos;instant ; l&apos;agent le vérifiera à chaque envoi.</p>}
             </div>
             <div className="aw-card">
               <h2 className="aw-ct">Période et comparaison</h2>
@@ -600,8 +708,23 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
                 <option value="prev_month">Mois précédent</option>
                 <option value="prev_week">Semaine précédente (lundi à dimanche)</option>
                 <option value="cur_quarter">Trimestre en cours, jusqu&apos;à la veille</option>
+                <option value="cur_semester">Semestre en cours, jusqu&apos;à la veille</option>
                 <option value="cur_year">Année en cours, jusqu&apos;à la veille</option>
+                <option value="custom">Dates au choix…</option>
               </select>
+              {period === 'custom' && (<>
+                <div className="aw-grid2" style={{ marginTop: 10 }}>
+                  <div className="aw-fg">
+                    <label className="aw-lbl" htmlFor="aw-ddeb">Du</label>
+                    <input id="aw-ddeb" type="date" className={`aw-inp${dateErr ? ' bad' : ''}`} value={dateDebut} max={dateFin || veilleIso} {...f('dates')} onChange={e => setDateDebut(e.target.value)} />
+                  </div>
+                  <div className="aw-fg">
+                    <label className="aw-lbl" htmlFor="aw-dfin">Au</label>
+                    <input id="aw-dfin" type="date" className={`aw-inp${dateErr ? ' bad' : ''}`} value={dateFin} min={dateDebut} max={veilleIso} {...f('dates')} onChange={e => setDateFin(e.target.value)} />
+                  </div>
+                </div>
+                {dateErr && <div className="aw-ferr">{dateErr}</div>}
+              </>)}
               <div className="aw-help">Prochain rapport : {p.name}.</div>
               {conseilPeriode && <div className="aw-warnbox">⚠ {conseilPeriode.texte} <button type="button" className="aw-gbtn" onClick={() => { setPeriod(conseilPeriode.periode); openGuide('period'); }}>Utiliser « {conseilPeriode.libelle} »</button></div>}
               <span className="aw-lbl">Comparer les dépenses avec</span>
@@ -641,6 +764,7 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
               <p className="aw-cs">Les commandes non reçues après leur date prévue, et la ponctualité des commandes reçues.</p>
               <div className="aw-grid2">
                 {secOn.late && NumField({ k: 'delay', label: 'Signaler une commande en retard à partir de', unit: 'jours' })}
+                {secOn.late && NumField({ k: 'redlate', label: 'Alerte rouge quand le plus long retard atteint', unit: 'jours' })}
                 {secOn.ontime && NumField({ k: 'ontime', label: 'Alerter si les livraisons à l\'heure passent sous', unit: '%' })}
               </div>
             </div>}
@@ -662,8 +786,21 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
               {NumField({ k: 'thlate', label: 'Retard de paiement par fournisseur à partir de', unit: 'TND', placeholder: 'Laisser vide pour ne pas utiliser' })}
             </div>}
             <div className="aw-card">
-              <h2 className="aw-ct">Listes du rapport</h2>
-              {NumField({ k: 'topn', label: 'Nombre de lignes affichées dans chaque tableau', unit: 'sur 20' })}
+              <h2 className="aw-ct">Fournisseurs mis en avant dans l&apos;email</h2>
+              {NumField({ k: 'topn', label: 'Combien de fournisseurs citer dans chaque section', unit: 'fournisseurs' })}
+              <div className="aw-help">{(() => {
+                const n = topn;
+                const cites = [
+                  secOn.late && `les ${n} fournisseurs aux plus longs retards de livraison`,
+                  secOn.ontime && `les ${n} fournisseurs les moins ponctuels`,
+                  secOn.pending && `les ${n} fournisseurs avec le plus de commandes en attente`,
+                  secOn.topsup && `les ${n} fournisseurs qui pèsent le plus dans les dépenses`,
+                  secOn.debt && `les ${n} fournisseurs avec le plus de retard de paiement`,
+                  (secOn.disputed || secOn.missing || secOn.notbooked || secOn.disb) && `les ${n} fournisseurs avec le plus de factures à traiter`,
+                ].filter(Boolean) as string[];
+                return (cites.length ? `L'email citera ${cites.join(' ; ')}.` : 'Aucune section active ne cite de fournisseurs.')
+                  + (excel ? ' Le fichier Excel joint donne la liste complète (50 fournisseurs au plus par section).' : '');
+              })()}</div>
             </div>
             <div className="aw-card">
               <h2 className="aw-ct">Objectifs (facultatifs)</h2>
@@ -738,6 +875,17 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
                 { v: 'always', b: 'À chaque fois', s: 'même quand tout va bien' },
                 { v: 'alerts', b: 'Seulement en cas d\'alerte', s: 'pas d\'email si rien ne dépasse vos seuils' },
               ] })}
+              {(secOn.spend || secOn.topsup || secOn.cat || secOn.late || secOn.pending) && <>
+                <span className="aw-lbl" style={{ marginTop: 18 }}>Montants des commandes et des dépenses</span>
+                {Seg({ value: base, onChange: setBase, gk: 'base', options: [
+                  { v: 'HT', b: 'Hors taxes', s: 'si votre société récupère la TVA (par défaut)' },
+                  { v: 'TTC', b: 'Toutes taxes comprises', s: 'si elle ne la récupère pas' },
+                ] })}
+              </>}
+              <div className="aw-tg" style={{ marginTop: 14 }} onMouseEnter={() => openGuide('excel')}>
+                <div><b>Joindre le rapport en fichier Excel</b><small>Onglet Synthèse, un onglet par section avec la liste complète, onglet Informations</small></div>
+                <label className="aw-sw"><input id="aw-excel" type="checkbox" checked={excel} aria-label="Joindre le rapport en fichier Excel" {...f('excel')} onChange={e => setExcel(e.target.checked)} /><span /></label>
+              </div>
               {conseilPeriode && <div className="aw-warnbox">⚠ {conseilPeriode.texte} <button type="button" className="aw-gbtn" onClick={() => setPeriod(conseilPeriode.periode)}>Utiliser « {conseilPeriode.libelle} »</button></div>}
               <div className="aw-infobox">{rules.length ? `⚡ Envoi ${rules.map(ruleText).join(' ; ')}${send === 'alerts' ? ', seulement les jours où une alerte est levée' : ''}.` : 'Ajoutez une règle pour planifier l\'envoi.'}</div>
             </div>
@@ -813,6 +961,7 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
                       <div><b>VMIND</b> · {name}<br />À {rcp.to.length ? rcp.to.join(', ') : <span className="noto">aucun destinataire</span>}{rcp.cc.length ? ` · copie ${rcp.cc.join(', ')}` : ''}</div>
                       <span className="when">{when}</span>
                     </div>
+                    {excel && <div className="aw-matt">📎 Rapport Achats - {name} - {p.name}.xlsx</div>}
                   </>, 'aw-mhead')}
                   <div className="aw-mbody">
                     <div className="aw-mbanner">
@@ -825,7 +974,7 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
                       <div className="aw-tiles" data-blk="tiles">
                         {secOn.late && <div className="aw-tile"><small>Commandes en retard</small><b>{V}</b><span>{V} fournisseurs</span></div>}
                         {secOn.ontime && <div className="aw-tile"><small>Livrées à l&apos;heure</small><b>{V}<em>%</em></b><span>{V} sur {V} commandes reçues</span></div>}
-                        {secOn.spend && <div className="aw-tile"><small>Dépenses hors taxes</small><b>{V}<em>TND</em></b><span>{showPrev || showYear ? `${V} % par rapport ${showPrev ? 'à la période précédente' : 'à l\'an dernier'}` : ''}</span></div>}
+                        {secOn.spend && <div className="aw-tile"><small>{base === 'TTC' ? 'Dépenses toutes taxes' : 'Dépenses hors taxes'}</small><b>{V}<em>TND</em></b><span>{showPrev || showYear ? `${V} % par rapport ${showPrev ? 'à la période précédente' : 'à l\'an dernier'}` : ''}</span></div>}
                         {secOn.debt && <div className="aw-tile"><small>Retard de paiement</small><b>{V}<em>TND</em></b><span>sur {V} TND restant à payer</span></div>}
                         {(secOn.disputed || secOn.missing) && <div className="aw-tile"><small>Factures à traiter</small><b>{V}</b><span>contestées ou non parvenues</span></div>}
                         {secOn.pending && <div className="aw-tile"><small>En attente de réception</small><b>{V}</b><span>{V} TND commandés</span></div>}
@@ -902,7 +1051,7 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
                           {showPrev && <tr><td>Période précédente : {p.prev}</td><td className="r">{V} TND · {V} %</td></tr>}
                           {showYear && <tr><td>Même période l&apos;an dernier : {p.year}</td><td className="r">{V} TND · {V} %</td></tr>}
                         </tbody></table>
-                        <p className="aw-note">Factures d&apos;achat hors taxes, avoirs déduits. Une hausse peut venir du volume autant que des prix.</p>
+                        <p className="aw-note">Factures d&apos;achat {base === 'TTC' ? 'toutes taxes comprises' : 'hors taxes'}, avoirs déduits. Une hausse peut venir du volume autant que des prix.</p>
                       </>)}
 
                       {secOn.trend && Blk("trend", <>
@@ -964,7 +1113,7 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
                         <p className="aw-note">À vérifier avant facturation client : le rapprochement automatique avec les factures de vente n&apos;est pas encore disponible.</p>
                       </>)}
 
-                      <div className="aw-mfoot">Généré par VMIND à partir des commandes, factures d&apos;achat et soldes fournisseurs de l&apos;ERP, en lecture seule.</div>
+                      <div className="aw-mfoot">Généré par VMIND à partir des commandes, factures d&apos;achat et soldes fournisseurs de l&apos;ERP, en lecture seule.{excel ? ' Le rapport complet est joint en fichier Excel.' : ''}</div>
                     </div>
                   </div>
                 </div>
