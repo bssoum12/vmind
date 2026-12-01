@@ -36,9 +36,9 @@ export const WizardRouter: React.FC<WizardRouterProps> = ({ templateId, onCancel
     return <WizardFinanceView templateId={templateId} onCancel={onCancel} agentToEdit={agentToEdit} initialStep={initialStep} />;
   }
 
-  // Direction Générale: form only for now, nothing is saved (backend not connected yet).
-  if (templateId === 'direction_generale' || agentToEdit?.templateId === 'direction_generale') {
-    return <WizardDirectionView onCancel={onCancel} />;
+  // Direction Générale (its run_mode is "direction_report").
+  if (templateId === 'direction_generale' || templateId === 'direction_report' || agentToEdit?.templateId === 'direction_generale') {
+    return <WizardDirectionView onCancel={onCancel} agentToEdit={agentToEdit} initialStep={initialStep} />;
   }
 
   if (templateId === 'achats_supply') {

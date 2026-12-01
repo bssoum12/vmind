@@ -4,10 +4,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/shared/management/components/Button';
 import { useToast } from '@/shared/contexts/ToastContext';
-import { getAgents } from '@/shared/api/n8n-api';
+import { useConnections } from '@/shared/contexts/ConnectionsContext';
+import { getAgents, deployAgent, runAgentNow, getDirectionSources } from '@/shared/api/n8n-api';
+import { getBrowserTimezone } from '@/shared/utils/timezone';
 import { VMindGuide, GuideMood } from '@/shared/management/components/VMindGuide';
 import { Check, ArrowRight, ArrowLeft, Eye, EyeOff, Maximize2, Mail, X, Zap, Settings, Lock } from 'lucide-react';
 import { VIRTUAL_MIND_GUIDE as RECOUVREMENT_GUIDE } from './WizardView';
+import { REPORT_FEATURES as EXPL_FEATURES, DEFAULT_SECTIONS as EXPL_DEFAULT, GUIDE_HINTS as EXPL_GUIDE, SectionsState as ExplSections } from './WizardExploitationView';
 import { SECTIONS as ACHATS_SECTIONS, ALLSEC as ACHATS_ALLSEC, FIELD_GUIDE as ACHATS_GUIDE, NUM_RULES as ACHATS_RULES, NumKey as AchatsNumKey } from './WizardAchatsView';
 import { TriggerRulesEditor, TriggerRule, DEFAULT_TRIGGER_RULE, describeTriggerRule } from './components/TriggerRulesEditor';
 import {
@@ -21,15 +24,19 @@ import {
 } from './WizardFinanceView';
 
 /**
- * Agent Direction Générale — form only (front). Nothing is saved yet: the backend and the n8n workflow
- * are not connected. Plan: rapports/plan-front-agent-direction-generale.md; mockup:
- * rapports/maquette-agent-direction-generale.html. Each source keeps its own settings, used only by the
- * Direction Générale; the period, comparisons, recipients, schedule and tone are common to all sources.
+ * Agent Direction Générale (templateId "direction_generale"). Deployed through the backend `POST /deploy-agent`,
+ * like Finance; the backend checks the configuration (report-agent/validateDirectionConfig.ts) and stores it in
+ * agents.parameters. Plans: rapports/plan-front-agent-direction-generale.md, rapports/plan-p7-front-direction-generale.md.
+ * Each source keeps its own settings, used only by the Direction Générale; the period, comparisons, recipients,
+ * schedule and tone are common to all sources.
  */
+const TEMPLATE_ID = 'direction_generale';
+/** The backend schedules a Direction Générale in days, weeks or months only. */
+const DG_INTERVALS = ['Days', 'Weeks', 'Months'];
 const DG = '#00E5C8';
 const TITRE = 'Rapport Direction Générale';
 
-type SourceKey = 'finance' | 'recouvrement' | 'achats';
+type SourceKey = 'finance' | 'recouvrement' | 'achats' | 'exploitation';
 type Comparateur = 'precedente' | 'n1' | 'objectifs';
 type Priorite = 'tresorerie' | 'rentabilite' | 'croissance' | 'risque_client' | 'couts';
 type TonDg = 'direct' | 'factuel' | 'pedagogique';
@@ -44,16 +51,20 @@ interface FinanceSource {
 }
 /** Settings of the Achats source: the same sections and thresholds as the agent « Directeur des Achats » (WizardAchatsView). */
 interface AchatsSource { sections: Record<string, boolean>; nums: Record<AchatsNumKey, string>; erpAlert: boolean }
+/** Settings of the Exploitation source: the five report parts of the agent « Exploitation & Transport » (WizardExploitationView). */
+interface ExploitationSource { sections: ExplSections }
 interface RecouvrementSource {
   montantMin: string; devise: 'TND' | 'EUR' | 'USD'; urgence: Urgence | ''; escalade: string; relancesMax: string; consignes: string;
 }
 
-const SOURCES: { key: SourceKey | 'achats' | 'exploitation'; label: string; text: string; available: boolean }[] = [
-  { key: 'finance', label: 'Finance & Trésorerie', text: 'Chiffre d’affaires, marge, créances, dettes, trésorerie et taxe sur la valeur ajoutée.', available: true },
-  { key: 'recouvrement', label: 'Recouvrement', text: 'Factures impayées, retards et risque client. État à la date du jour.', available: true },
-  { key: 'achats', label: 'Achats & Fournisseurs', text: 'Commandes et livraisons, dépenses, dettes fournisseurs et factures à traiter.', available: true },
-  { key: 'exploitation', label: 'Exploitation & Transport', text: 'Dossiers, retards, prestations non facturées.', available: false },
+/** Whether a source can run is read from the backend (`/report-agent/direction/sources`), not fixed here. */
+const SOURCES: { key: SourceKey; label: string; text: string }[] = [
+  { key: 'finance', label: 'Finance & Trésorerie', text: 'Chiffre d’affaires, marge, créances, dettes, trésorerie et taxe sur la valeur ajoutée.' },
+  { key: 'recouvrement', label: 'Recouvrement', text: 'Factures impayées, retards et risque client. État à la date du jour.' },
+  { key: 'achats', label: 'Achats & Fournisseurs', text: 'Commandes et livraisons, dépenses, dettes fournisseurs et factures à traiter.' },
+  { key: 'exploitation', label: 'Exploitation & Transport', text: 'Dossiers déficitaires, coûts fournisseurs anormaux, retards, expéditions non facturées et qualité de saisie.' },
 ];
+const SOURCE_KEYS: SourceKey[] = ['finance', 'recouvrement', 'achats', 'exploitation'];
 const COMPARATEURS: { value: Comparateur; label: string }[] = [
   { value: 'precedente', label: 'Période précédente' },
   { value: 'n1', label: 'Même période de l’année précédente' },
@@ -101,15 +112,23 @@ const STEP_GUIDE: Record<number, { title: string; text: string }> = {
   2: { title: 'ANALYSE', text: 'Période, comparaisons, seuils et priorités : ils s’appliquent à toutes les sources.' },
   3: { title: 'DIFFUSION', text: 'Indiquez qui reçoit le rapport de direction.' },
   4: { title: 'PLANIFICATION', text: 'Quand le rapport est préparé et envoyé. Sans règle, il ne part que manuellement.' },
-  5: { title: 'CONFIRMATION', text: 'Vérifiez le récapitulatif. Le déploiement sera possible quand le traitement sera branché.' },
+  5: { title: 'CONFIRMATION', text: 'Vérifiez le récapitulatif, puis déployez la Direction Générale.' },
 };
 const FOCUS_TO_PART: Record<string, string> = {
-  periode: 'meta', comparaison: 'meta', ecart: 'alertes', sante: 'sante', priorites: 'lecture', signaux: 'signaux', decisions: 'decisions',
+  periode: 'meta', comparaison: 'meta', ecart: 'ecarts', sante: 'sante', priorites: 'lecture', signaux: 'signaux', decisions: 'decisions',
   recipients: 'meta', cc: 'meta', ton: 'lecture', consigne: 'lecture', sources: 'sources',
 };
 
+/**
+ * Role of the Direction Générale (chiffre d'affaires, rentabilité, trésorerie, tendances): Finance is required and these
+ * sections stay on. Same list as DG_FINANCE_SECTIONS_EXIGEES in the backend (validateDirectionConfig.ts).
+ */
+const FIN_EXIGEES: SectionKey[] = ['ca', 'tendance', 'marge', 'mouvements', 'synthese'];
+const EXIGEE_TEXTE = 'Exigée par le rôle de la Direction Générale';
+const avecExigees = (s: Record<SectionKey, boolean>): Record<SectionKey, boolean> => ({ ...s, ...Object.fromEntries(FIN_EXIGEES.map((k) => [k, true])) });
+
 const defaultFinance = (): FinanceSource => ({
-  sections: Object.fromEntries(SECTIONS.map((s) => [s.key, s.available && s.on])) as Record<SectionKey, boolean>,
+  sections: avecExigees(Object.fromEntries(SECTIONS.map((s) => [s.key, s.available && s.on])) as Record<SectionKey, boolean>),
   ecartPrec: '15', ecartN1: '20', alerteCredit: true, soldeMin: '', retardMin: '', topClients: '5', topFournisseurs: '5', objCa: '', objEncaisser: '', objRetard: '',
 });
 const defaultAchats = (): AchatsSource => ({
@@ -136,6 +155,16 @@ const achatsErrors = (c: AchatsSource) => ({
   sections: Object.values(c.sections).some(Boolean) ? null : 'Activez au moins une section',
   ...Object.fromEntries((Object.keys(ACHATS_RULES) as AchatsNumKey[]).map((k) => [k, achatsNumError(c, k)])),
 }) as Record<string, string | null>;
+const defaultExploitation = (): ExploitationSource => ({ sections: { ...EXPL_DEFAULT } });
+const exploitationErrors = (c: ExploitationSource) => ({ sections: Object.values(c.sections).some(Boolean) ? null : 'Activez au moins une partie' }) as Record<string, string | null>;
+/** Copies the parts of an existing Exploitation agent (stored as parameters.sections, one true or false per part). */
+const exploitationFrom = (a: any): ExploitationSource => {
+  const p = parseParams(a?.parameters) || a || {};
+  const s = p.sections && typeof p.sections === 'object' && !Array.isArray(p.sections) ? p.sections : {};
+  const d = defaultExploitation();
+  (Object.keys(d.sections) as Array<keyof ExplSections>).forEach((k) => { if (typeof s[k] === 'boolean') d.sections[k] = s[k]; });
+  return d;
+};
 const achatsFrom = (a: any): AchatsSource => {
   const p = parseParams(a?.parameters) || a || {};
   const ac = a?.achats_config || p.achats_config || a?.config?.achats_config || {};
@@ -162,7 +191,7 @@ const financeFrom = (a: any): FinanceSource => {
   const sections = { ...d.sections };
   Object.entries(p.sections || {}).forEach(([k, v]) => { if (k in sections && typeof v === 'boolean') sections[k as SectionKey] = v && SECTIONS.some((s) => s.key === k && s.available); });
   return {
-    sections, ecartPrec: str(p.seuils?.ecart_precedente_pct, d.ecartPrec), ecartN1: str(p.seuils?.ecart_n1_pct, d.ecartN1),
+    sections: avecExigees(sections), ecartPrec: str(p.seuils?.ecart_precedente_pct, d.ecartPrec), ecartN1: str(p.seuils?.ecart_n1_pct, d.ecartN1),
     alerteCredit: p.alertes?.inclure_alerte_credit ?? d.alerteCredit, soldeMin: str(p.alertes?.solde_client_min, ''), retardMin: str(p.alertes?.retard_fournisseur_min, ''),
     topClients: str(p.top_n?.clients, d.topClients), topFournisseurs: str(p.top_n?.fournisseurs, d.topFournisseurs),
     objCa: str(p.objectifs?.ca_facture_mensuel, ''), objEncaisser: str(p.objectifs?.reste_a_encaisser_max, ''), objRetard: str(p.objectifs?.fournisseurs_retard_max, ''),
@@ -195,11 +224,43 @@ const recouvrementErrors = (c: RecouvrementSource) => {
 const noError = (o: Record<string, string | null>) => Object.values(o).every((e) => !e);
 
 // ─────────────────────────────────────────────────────────────
+// Settings sent to the backend (validateDirectionConfig, sources.ts) and read back in edit mode
+// ─────────────────────────────────────────────────────────────
+
+/** Same conversion as the Finance form: the backend wants real numbers for Finance. */
+const num = (v: string, fallback: number) => { const n = Number(v.replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : fallback; };
+const intOrNull = (v: string): number | null => (v.trim() === '' ? null : Number(v.trim()));
+const financeReglages = (c: FinanceSource) => ({
+  sections: c.sections,
+  seuils: { ecart_precedente_pct: num(c.ecartPrec, 15), ecart_n1_pct: num(c.ecartN1, 20) },
+  top_n: { clients: Math.min(TOP_N_MAX, Math.round(num(c.topClients, 5))), fournisseurs: Math.min(TOP_N_MAX, Math.round(num(c.topFournisseurs, 5))) },
+  alertes: { inclure_alerte_credit: c.alerteCredit, solde_client_min: parseAmount(c.soldeMin), retard_fournisseur_min: parseAmount(c.retardMin) },
+  objectifs: { ca_facture_mensuel: parseAmount(c.objCa), reste_a_encaisser_max: parseAmount(c.objEncaisser), fournisseurs_retard_max: parseAmount(c.objRetard) },
+});
+const recouvrementReglages = (c: RecouvrementSource) => ({
+  thresholds: { minimum_amount: parseAmount(c.montantMin), currency: c.devise, days_before_escalation: intOrNull(c.escalade), max_reminders: intOrNull(c.relancesMax) },
+  min_urgency: c.urgence,
+  instructions: c.consignes.trim(),
+});
+const achatsReglages = (c: AchatsSource) => ({
+  sections: ACHATS_ALLSEC.map((i) => i.k).filter((k) => c.sections[k]),
+  thresholds: Object.fromEntries((Object.keys(c.nums) as AchatsNumKey[]).map((k) => [k, parseAmount(c.nums[k])])),
+  erp_payment_alert: c.erpAlert,
+});
+const exploitationReglages = (c: ExploitationSource) => ({ sections: { ...c.sections } });
+
+/** Saved settings of one source (`parameters.sources.<key>`), or null when absent or emptied by the backend. */
+const savedReglages = (saved: Record<string, any>, k: SourceKey): Record<string, any> | null => {
+  const r = saved?.sources?.[k]?.reglages;
+  return r && typeof r === 'object' && !Array.isArray(r) ? r : null;
+};
+
+// ─────────────────────────────────────────────────────────────
 // Report preview — the Direction Générale email without any value
 // ─────────────────────────────────────────────────────────────
 interface DgPreviewConfig {
   agentName: string; periode: Periode; comparateurs: Comparateur[]; ecart: string; seuilSante: string; priorites: Priorite[];
-  signaux: boolean; decisions: boolean; sources: Record<SourceKey, boolean>; finance: FinanceSource; recouvrement: RecouvrementSource; achats: AchatsSource;
+  signaux: boolean; decisions: boolean; sources: Record<SourceKey, boolean>; finance: FinanceSource; recouvrement: RecouvrementSource; achats: AchatsSource; exploitation: ExploitationSource;
   recipients: string[]; recipientsCc: string[]; triggerRules: TriggerRule[];
 }
 
@@ -213,16 +274,28 @@ const DgReport: React.FC<{ c: DgPreviewConfig; highlight: string | null; compact
   ].filter(Boolean) as Array<{ libelle: string; court: string; dates: Plage }>;
   const fin = c.sources.finance ? c.finance.sections : null;
   const ach = c.sources.achats ? c.achats : null;
+  const exp = c.sources.exploitation ? c.exploitation.sections : null;
+  // Same tiles as the email (rapports/n8n-direction-generale): a figure has one source only, so the loss of the
+  // loss-making files comes from Finance (always on), not from Exploitation.
+  const deviseRec = ({ TND: 'dinars', EUR: 'euros', USD: 'dollars' } as Record<string, string>)[c.recouvrement.devise] || c.recouvrement.devise;
   const cles = [
-    fin?.marge && ['Taux de marge', '%'], fin?.clients && ['Reste à encaisser', 'dinars'], fin?.synthese && ['Position nette', 'dinars'],
+    fin?.marge && ['Taux de marge', '%'], fin?.marge && ['Perte des dossiers déficitaires', 'dinars'],
+    fin?.synthese && ['Reste à encaisser', 'dinars'], fin?.synthese && ['Position nette', 'dinars'], fin?.mouvements && ['Flux net de la période', 'dinars'],
     ach?.sections.spend && ['Dépenses de la période', 'dinars'], ach?.sections.debt && ['Dettes fournisseurs en retard', 'dinars'],
+    c.sources.recouvrement && ['Impayés critiques', deviseRec],
+    exp?.non_facture && ['Expéditions non facturées', 'expéditions'],
   ].filter(Boolean) as Array<[string, string]>;
   const priorites = PRIORITES.filter((p) => c.priorites.includes(p.value)).map((p) => p.label.toLowerCase());
   const seuil = Number(c.seuilSante) || 50;
   const ecart = Number(c.ecart.replace(',', '.')) || 15;
+  const ecartsRegles = [
+    ...(fin?.ca ? comparaisons.map((x) => `Chiffre d’affaires facturé : au moins ${ecart} % d’écart par rapport à ${x.libelle}`) : []),
+    ...(ach?.sections.spend ? comparaisons.map((x) => `Dépenses d’achats : au moins ${ecart} % d’écart par rapport à ${x.libelle}`) : []),
+    ...(c.comparateurs.includes('objectifs') ? ['Objectifs de la direction non atteints'] : []),
+  ];
 
+  // Gaps and objectives have their own block (« Écarts significatifs »): never listed twice.
   const rules: string[] = [];
-  if (fin?.ca) comparaisons.forEach((x) => rules.push(`Chiffre d’affaires facturé : écart d’au moins ${ecart} % par rapport à ${x.libelle}`));
   rules.push(`Indice de santé sous ${seuil} sur 100`);
   if (fin?.clients && c.finance.alerteCredit) rules.push('Finance : clients signalés à risque par le logiciel de gestion');
   if (fin?.clients && fmtTnd(c.finance.soldeMin)) rules.push(`Finance : client qui doit au moins ${fmtTnd(c.finance.soldeMin)}`);
@@ -236,7 +309,11 @@ const DgReport: React.FC<{ c: DgPreviewConfig; highlight: string | null; compact
     if (av('conc')) rules.push(`Achats : un fournisseur au-delà de ${av('conc')} % des dépenses`);
     if (ach.sections.debt && ach.erpAlert) rules.push('Achats : fournisseurs en alerte de paiement dans le logiciel de gestion');
   }
-  if (c.comparateurs.includes('objectifs')) rules.push('Objectifs de la direction non atteints');
+  if (exp?.deficits) rules.push('Exploitation : dossiers facturés dont les coûts fournisseurs dépassent le montant facturé');
+  if (exp?.cout_anormal) rules.push('Exploitation : coût fournisseur anormal par rapport à l’historique');
+  if (exp?.retards) rules.push('Exploitation : commandes fournisseurs en retard et arrivées prévues dépassées');
+  if (exp?.non_facture) rules.push('Exploitation : expéditions sans facture client');
+  if (exp?.anomalie) rules.push('Exploitation : dates incohérentes ou champs manquants dans les dossiers en cours');
 
   const half = (top: boolean, right: boolean): React.CSSProperties => ({
     flex: '1 1 240px', minWidth: 0, padding: top ? `14px ${right ? 0 : 28}px 16px 0` : `0 ${right ? 0 : 28}px 22px 0`, borderTop: top ? `1px solid ${E.rule}` : 'none',
@@ -272,7 +349,7 @@ const DgReport: React.FC<{ c: DgPreviewConfig; highlight: string | null; compact
             <div style={half(false, false)}>
               <div style={{ fontSize: '13px', color: E.muted }}>Indice de santé</div>
               <div style={{ marginTop: '4px', lineHeight: 1.2 }}><Dash big={40} unit="sur 100" /></div>
-              <Small style={{ marginTop: '6px' }}>Solide à partir de 70 · vigilance de 50 à 69 · fragile sous 50 · alerte sous {seuil}</Small>
+              <Small style={{ marginTop: '6px' }}>Solide à partir de 70 · vigilance de 50 à 69 · fragile sous 50{seuil !== 50 ? ` · votre seuil d’alerte : ${seuil}` : ''}</Small>
             </div>
             <div style={half(false, true)}>
               <div style={{ fontSize: '13px', color: E.muted }}>Domaine le plus fragile</div>
@@ -306,6 +383,19 @@ const DgReport: React.FC<{ c: DgPreviewConfig; highlight: string | null; compact
                 </div>
               </div>
             )}
+            {fin?.tendance && (
+              <div style={{ padding: '4px 0 20px' }}>
+                <div style={{ fontSize: '13px', color: E.muted, marginBottom: '6px' }}>Tendance du chiffre d’affaires</div>
+                {(annee ? ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin'] : ['M−5', 'M−4', 'M−3', 'M−2', 'M−1', 'M']).map((m, i) => (
+                  <div key={m} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '3px 0' }}>
+                    <span style={{ width: '44px', fontSize: '12px', color: E.muted }}>{m}</span>
+                    <span style={{ width: '90px', textAlign: 'right' }}><Dash /></span>
+                    <span aria-hidden style={{ flex: 1, height: '8px', borderTop: `8px solid ${E.track}`, maxWidth: `${[70, 62, 80, 74, 88, 66][i]}%` }} />
+                  </div>
+                ))}
+                <Small style={{ marginTop: '4px' }}>{annee ? 'Depuis janvier' : 'Les six mois qui se terminent avec la période'}, un mois sans facture n’a pas de ligne{c.finance.objCa.trim() ? ' · objectif mensuel marqué' : ''}.</Small>
+              </div>
+            )}
             {cles.length > 0 && (
               <div style={{ display: 'flex', flexWrap: 'wrap' }}>
                 {cles.map(([l, u], i) => (
@@ -319,6 +409,14 @@ const DgReport: React.FC<{ c: DgPreviewConfig; highlight: string | null; compact
             )}
           </>
         )}
+
+        <PreviewSection hl={highlight === 'ecarts'}>
+          <BlockTitle>Écarts significatifs</BlockTitle>
+          <Small>Calculés par chaque agent de domaine, retenus à partir de {ecart} % ; classés par taille d’écart. « Aucun écart significatif » sinon.</Small>
+          {ecartsRegles.map((r) => (
+            <div key={r} style={{ padding: '8px 0', borderBottom: `1px solid ${E.rule}`, fontSize: '14px', lineHeight: 1.55, color: E.ink }}>{r}</div>
+          ))}
+        </PreviewSection>
 
         <PreviewSection hl={highlight === 'lecture'}>
           <BlockTitle>Lecture de l’entreprise</BlockTitle>
@@ -367,11 +465,11 @@ const DgReport: React.FC<{ c: DgPreviewConfig; highlight: string | null; compact
 
         <PreviewSection hl={highlight === 'sources'}>
           <BlockTitle>État des sources</BlockTitle>
-          <Lines rows={SOURCES.filter((s) => s.available && c.sources[s.key as SourceKey]).map((s) => [
+          <Lines rows={SOURCES.filter((s) => c.sources[s.key]).map((s) => [
             s.label, <span key="v" style={{ fontSize: '12px', fontWeight: 600, color: E.muted }}>Disponible ou indisponible, à l’envoi</span>,
             s.key === 'recouvrement' ? <Small key="r">État à la date du jour, sans relance envoyée</Small> : undefined,
           ] as [React.ReactNode, React.ReactNode, React.ReactNode?])} />
-          <Small style={{ marginTop: '6px' }}>Une source indisponible est signalée ; le reste du rapport part quand même.</Small>
+          <Small style={{ marginTop: '6px' }}>Si une source est indisponible ou partielle, elle est signalée ici ; le reste du rapport part quand même.</Small>
         </PreviewSection>
 
         <p style={{ margin: '26px 0 0', paddingTop: '12px', borderTop: `1px solid ${E.rule}`, fontSize: '12px', lineHeight: 1.6, color: E.muted }}>
@@ -556,8 +654,11 @@ const FinancePanel: React.FC<{ value: FinanceSource; agents: any[]; agentsState:
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: '13px', fontWeight: 600, color: d.sections[s.key] ? '#FFFFFF' : MUTED }}>{s.label}</div>
                     <div style={{ fontSize: '11.5px', color: MUTED }}>{s.available ? s.hint : `${s.missing}.`}</div>
+                    {FIN_EXIGEES.includes(s.key) && <div style={{ fontSize: '11px', color: DG, marginTop: '2px' }}>{EXIGEE_TEXTE}</div>}
                   </div>
-                  {s.available
+                  {FIN_EXIGEES.includes(s.key)
+                    ? <span title={EXIGEE_TEXTE} aria-label={`${s.label} : ${EXIGEE_TEXTE.toLowerCase()}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10.5px', fontWeight: 700, padding: '2px 8px', borderRadius: '6px', background: 'rgba(0, 229, 200, 0.1)', color: DG, border: '1px solid rgba(0, 229, 200, 0.3)', flexShrink: 0 }}><Lock size={10} /> Toujours active</span>
+                    : s.available
                     ? <Switch on={d.sections[s.key]} label={s.label} onChange={(v) => setD((p) => ({ ...p, sections: { ...p.sections, [s.key]: v } }))} />
                     : <span aria-label={`${s.label} indisponible`} style={{ width: '38px', height: '22px', borderRadius: '999px', background: 'rgba(255,255,255,0.06)', flexShrink: 0 }} />}
                 </div>
@@ -595,6 +696,31 @@ const FinancePanel: React.FC<{ value: FinanceSource; agents: any[]; agentsState:
           <Field id="dg-fin-obj-enc" label="Total maximal dû par l’ensemble des clients" value={d.objEncaisser} onChange={set('objEncaisser')} err={err.objEncaisser} suffix="TND" placeholder="Exemple : 800 000" guide={g('obj_encaisser')} />
           <Field id="dg-fin-obj-ret" label="Total maximal en retard envers les fournisseurs" value={d.objRetard} onChange={set('objRetard')} err={err.objRetard} suffix="TND" placeholder="Exemple : 50 000" guide={g('obj_retard')} />
         </div>
+      </Card>
+    </Modal>
+  );
+};
+
+const ExploitationPanel: React.FC<{ value: ExploitationSource; agents: any[]; agentsState: AgentsState; onClose: () => void; onSave: (v: ExploitationSource) => void; onFocusField: (k: string | null) => void }> = ({ value, agents, agentsState, onClose, onSave, onFocusField }) => {
+  const [d, setD] = useState<ExploitationSource>(value);
+  const err = exploitationErrors(d);
+  const hover = (k: string) => ({ onMouseEnter: () => onFocusField(`exp:${k}`), onMouseLeave: () => onFocusField(null) });
+  return (
+    <Modal title="Exploitation & Transport — réglages pour la Direction Générale" onClose={onClose} onSave={() => onSave(d)} canSave={noError(err)}>
+      <CopyFrom agents={agents} state={agentsState} onPick={(a) => setD(exploitationFrom(a))} fixed="période, destinataires, planification, ton, longueur et consigne de la synthèse." />
+      <Card title="Parties du rapport">
+        <div style={{ display: 'grid', gap: '6px' }} {...hover('sections')}>
+          {EXPL_FEATURES.map((s) => (
+            <div key={s.key} {...hover(s.guideKey)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '8px 12px', borderRadius: '8px', background: d.sections[s.key] ? 'rgba(0, 229, 200, 0.06)' : 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.07)' }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '13px', fontWeight: 600, color: d.sections[s.key] ? '#FFFFFF' : MUTED }}>{s.code} · {s.title}</div>
+                <div style={{ fontSize: '11.5px', color: MUTED }}>{s.subtitle}</div>
+              </div>
+              <Switch on={!!d.sections[s.key]} label={s.title} onChange={(v) => setD((p) => ({ sections: { ...p.sections, [s.key]: v } }))} />
+            </div>
+          ))}
+        </div>
+        {err.sections && <ErrorLine text={err.sections} />}
       </Card>
     </Modal>
   );
@@ -759,6 +885,7 @@ const RECAP_CSS = `
   .dg-fsrc:last-child { margin-bottom: 0; }
   .dg-fsrc.rec { border-left-color: ${VIOLET}; }
   .dg-fsrc.ach { border-left-color: ${GOLD}; }
+  .dg-fsrc.exp { border-left-color: #F59E0B; }
   .dg-fsrc-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 13px; margin-bottom: 6px; color: #FFFFFF; }
   .dg-fl { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
   .dg-fl li { display: grid; grid-template-columns: 16px 1fr; gap: 7px; font-size: 12.8px; color: #A7B4C8; line-height: 1.45; }
@@ -811,6 +938,7 @@ const achatsLines = (c: AchatsSource): Line[] => {
     v('objontime') && [`Objectif : livraisons à l’heure ≥ ${v('objontime')} %`, ''],
   ] as Array<Line | false | ''>).filter(Boolean) as Line[];
 };
+const exploitationLines = (c: ExploitationSource): Line[] => EXPL_FEATURES.map((s) => [`${s.code} · ${s.title}`, c.sections[s.key] ? '' : 'off'] as Line);
 const recouvrementLines = (c: RecouvrementSource): Line[] => ([
   [nombre(c.montantMin) ? `Impayés de ${nombre(c.montantMin)} ${c.devise} et plus` : `Impayés de tout montant, en ${c.devise}`, ''],
   [`Urgence : ${(URGENCES.find((u) => u.value === c.urgence)?.label || '').replace(/^./, (x) => x.toLowerCase())}`, ''],
@@ -836,9 +964,33 @@ const Chips = <T extends string>({ options, values, onToggle, onFocus }: { optio
   </div>
 );
 
-export const WizardDirectionView: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
+const PERIODES_CONNUES = Object.values(CODES).flatMap((x) => Object.values(x)) as Periode[];
+const pick = <T,>(v: unknown, known: readonly T[], fallback: T[]): T[] => (Array.isArray(v) ? v.filter((x): x is T => known.includes(x as T)) : fallback);
+/** Backend INVALID_CONFIG `field` → step of the form (and the source panel for `sources.<key>.…`). */
+const stepOfField = (field?: string): number => {
+  if (!field) return 5;
+  if (field === 'agent_name' || field.startsWith('sources')) return 1;
+  if (['periode', 'comparaisons', 'ecart_significatif_pct', 'seuil_sante', 'priorites', 'signaux_croises', 'decisions'].includes(field)) return 2;
+  if (field.startsWith('recipients')) return 3;
+  if (field.startsWith('trigger_rules')) return 4;
+  return 5;
+};
+
+interface WizardDirectionViewProps {
+  onCancel: () => void;
+  /** Saved Direction Générale (from /list-agents) when editing. */
+  agentToEdit?: any;
+  initialStep?: number;
+}
+
+export const WizardDirectionView: React.FC<WizardDirectionViewProps> = ({ onCancel, agentToEdit, initialStep = 1 }) => {
   const { showToast } = useToast();
-  const [step, setStep] = useState(1);
+  const { activeConnection } = useConnections();
+  const isEditMode = Boolean(agentToEdit);
+  // Read once: the saved parameters of the Direction Générale being edited.
+  const [saved] = useState<Record<string, any>>(() => parseParams(agentToEdit?.parameters) || parseParams(agentToEdit?.config) || agentToEdit || {});
+  const savedSources = saved.sources && typeof saved.sources === 'object' ? saved.sources : null;
+  const [step, setStep] = useState(Math.min(Math.max(initialStep || 1, 1), 5));
   const [focus, setFocus] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -847,11 +999,26 @@ export const WizardDirectionView: React.FC<{ onCancel: () => void }> = ({ onCanc
   const f = (key: string) => ({ onFocus: () => setFocus(key), onBlur: () => setFocus(null) });
 
   // 1 — Sources
-  const [agentName, setAgentName] = useState(`${TITRE} - ${Math.random().toString(36).slice(2, 7).toUpperCase()}`);
-  const [sources, setSources] = useState<Record<SourceKey, boolean>>({ finance: true, recouvrement: true, achats: false });
-  const [finance, setFinance] = useState<FinanceSource>(defaultFinance);
-  const [recouvrement, setRecouvrement] = useState<RecouvrementSource>(defaultRecouvrement);
-  const [achats, setAchats] = useState<AchatsSource>(defaultAchats);
+  const [agentName, setAgentName] = useState<string>(() => saved.agent_name || agentToEdit?.agent_name || `${TITRE} - ${Math.random().toString(36).slice(2, 7).toUpperCase()}`);
+  const [sources, setSources] = useState<Record<SourceKey, boolean>>(() => Object.fromEntries(SOURCE_KEYS.map((k) => [k, k === 'finance' || !savedSources ? true : savedSources[k]?.active === true])) as Record<SourceKey, boolean>);
+  const [finance, setFinance] = useState<FinanceSource>(() => { const r = savedReglages(saved, 'finance'); return r ? financeFrom(r) : defaultFinance(); });
+  const [recouvrement, setRecouvrement] = useState<RecouvrementSource>(() => { const r = savedReglages(saved, 'recouvrement'); return r ? recouvrementFrom({ recovery_config: r }) : defaultRecouvrement(); });
+  const [achats, setAchats] = useState<AchatsSource>(() => { const r = savedReglages(saved, 'achats'); return r ? achatsFrom({ achats_config: r }) : defaultAchats(); });
+  const [exploitation, setExploitation] = useState<ExploitationSource>(() => { const r = savedReglages(saved, 'exploitation'); return r ? exploitationFrom(r) : defaultExploitation(); });
+  /** Availability from the backend; null while loading or when the call fails (the backend decides again at run time). */
+  const [dispo, setDispo] = useState<Record<string, { disponible: boolean; message?: string }> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    getDirectionSources().then((list) => {
+      if (!alive) return;
+      const map = Object.fromEntries(list.map((s) => [s.cle, { disponible: s.disponible, message: s.message }]));
+      setDispo(map);
+      // New Direction Générale: an unavailable source starts unchecked. When editing, the saved choice is kept.
+      if (!isEditMode) setSources((p) => Object.fromEntries(SOURCE_KEYS.map((k) => [k, p[k] && map[k]?.disponible !== false])) as Record<SourceKey, boolean>);
+    }).catch(() => { /* availability unknown: every source stays selectable */ });
+    return () => { alive = false; };
+  }, [isEditMode]);
+  const available = (k: SourceKey) => dispo?.[k]?.disponible !== false;
   const [panel, setPanel] = useState<SourceKey | null>(null);
   const [mesAgents, setMesAgents] = useState<any[] | null>(null);
   const [agentsError, setAgentsError] = useState(false);
@@ -861,36 +1028,43 @@ export const WizardDirectionView: React.FC<{ onCancel: () => void }> = ({ onCanc
     const m = String(a.run_mode ?? '').toLowerCase();
     const rec = a.recovery_config && typeof a.recovery_config === 'object' && Object.keys(a.recovery_config).length > 0;
     if (k === 'achats') return t === 'achats_supply' || m === 'achats_supply';
+    if (k === 'exploitation') return t === 'exploitation' || m === 'exploitation';
     return k === 'finance' ? t === 'finance' || m === 'finance_report' : t === 'recouvrement' || t === 'recovery' || m === 'recouvrement' || m === 'daily_recovery_check' || rec;
   });
   const agentsState: AgentsState = mesAgents === null ? 'loading' : agentsError ? 'error' : 'ok';
-  const configured: Record<SourceKey, boolean> = { finance: noError(financeErrors(finance)), recouvrement: noError(recouvrementErrors(recouvrement)), achats: noError(achatsErrors(achats)) };
+  const configured: Record<SourceKey, boolean> = { finance: noError(financeErrors(finance)), recouvrement: noError(recouvrementErrors(recouvrement)), achats: noError(achatsErrors(achats)), exploitation: noError(exploitationErrors(exploitation)) };
 
   // 2 — Analyse
-  const [periode, setPeriode] = useState<Periode>('mois_precedent');
+  const [periode, setPeriode] = useState<Periode>(PERIODES_CONNUES.includes(saved.periode) ? saved.periode : 'mois_precedent');
   const { duree, etat } = periodeInfo(periode);
-  const [comparateurs, setComparateurs] = useState<Comparateur[]>(['precedente', 'n1']);
-  const [ecart, setEcart] = useState('15');
-  const [seuilSante, setSeuilSante] = useState('50');
-  const [priorites, setPriorites] = useState<Priorite[]>(['tresorerie', 'rentabilite', 'risque_client']);
-  const [signaux, setSignaux] = useState(true);
-  const [decisions, setDecisions] = useState(true);
+  const [comparateurs, setComparateurs] = useState<Comparateur[]>(() => pick<Comparateur>(saved.comparaisons, COMPARATEURS.map((c) => c.value), ['precedente', 'n1']));
+  const [ecart, setEcart] = useState(saved.ecart_significatif_pct != null ? String(saved.ecart_significatif_pct) : '15');
+  const [seuilSante, setSeuilSante] = useState(saved.seuil_sante != null ? String(saved.seuil_sante) : '50');
+  const [priorites, setPriorites] = useState<Priorite[]>(() => pick<Priorite>(saved.priorites, PRIORITES.map((p) => p.value), ['tresorerie', 'rentabilite', 'risque_client']));
+  const [signaux, setSignaux] = useState(typeof saved.signaux_croises === 'boolean' ? saved.signaux_croises : true);
+  const [decisions, setDecisions] = useState(typeof saved.decisions === 'boolean' ? saved.decisions : true);
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   // 3 — Diffusion, 4 — Planification
-  const [recipients, setRecipients] = useState<string[]>([]);
-  const [recipientsCc, setRecipientsCc] = useState<string[]>([]);
+  const [recipients, setRecipients] = useState<string[]>(() => (Array.isArray(saved.recipients) ? saved.recipients.filter((x: unknown) => typeof x === 'string') : []));
+  const [recipientsCc, setRecipientsCc] = useState<string[]>(() => (Array.isArray(saved.recipients_cc) ? saved.recipients_cc.filter((x: unknown) => typeof x === 'string') : []));
   const setTo = (list: string[]) => { setRecipients(list); setRecipientsCc((cc) => cc.filter((x) => !list.includes(x))); };
-  const [triggerRules, setTriggerRules] = useState<TriggerRule[]>([{ ...DEFAULT_TRIGGER_RULE, interval: 'Months', triggerOnWeekdays: [...DEFAULT_TRIGGER_RULE.triggerOnWeekdays] }]);
+  // When editing, the saved rules are kept as they are, even none (« sur demande uniquement »).
+  const [triggerRules, setTriggerRules] = useState<TriggerRule[]>(() => (isEditMode && Array.isArray(saved.trigger_rules)
+    ? saved.trigger_rules
+    : [{ ...DEFAULT_TRIGGER_RULE, interval: 'Months', triggerOnWeekdays: [...DEFAULT_TRIGGER_RULE.triggerOnWeekdays] }]));
 
   // 5 — Confirmation
-  const [ton, setTon] = useState<TonDg>('direct');
-  const [consigne, setConsigne] = useState('');
+  const [ton, setTon] = useState<TonDg>(TONS_DG.some((t) => t.value === saved.redaction?.ton) ? saved.redaction.ton : 'direct');
+  const [consigne, setConsigne] = useState<string>(typeof saved.redaction?.consigne === 'string' ? saved.redaction.consigne : '');
 
-  const nbSources = Object.values(sources).filter(Boolean).length;
+  // Only available sources count toward the minimum of two.
+  const nbSources = SOURCE_KEYS.filter((k) => sources[k] && available(k)).length;
   const santeErr = (() => { const n = Number(seuilSante); return !Number.isInteger(n) || n < 1 || n > 99 ? 'Entre 1 et 99' : null; })();
   const errors: Record<number, string | null> = {
-    1: !agentName.trim() ? "Le nom de l'agent est requis" : nbSources < 2 ? 'Choisissez au moins deux sources' : (Object.keys(sources) as SourceKey[]).some((k) => sources[k] && !configured[k]) ? 'Réglez chaque source cochée avec ⚙ Réglages' : null,
+    1: !agentName.trim() ? "Le nom de l'agent est requis"
+      : !(sources.finance && available('finance')) ? 'Finance & Trésorerie est obligatoire : elle porte le chiffre d’affaires, la rentabilité, la trésorerie et les tendances'
+      : nbSources < 2 ? 'Choisissez au moins deux sources' : (Object.keys(sources) as SourceKey[]).some((k) => sources[k] && !configured[k]) ? 'Réglez chaque source cochée avec ⚙ Réglages' : null,
     2: !comparateurs.length ? 'Choisissez au moins une comparaison' : pctError(ecart) || santeErr,
     3: recipients.length ? null : 'Au moins un destinataire principal est requis',
     4: null,
@@ -898,15 +1072,86 @@ export const WizardDirectionView: React.FC<{ onCancel: () => void }> = ({ onCanc
   };
   const goNext = () => { if (errors[step]) { showToast(errors[step]!, 'err'); return; } setStep(step + 1); };
 
+  // ── Deployment, as in the Finance form ──
+  // No ERP selector yet: the active connector gives the ERP; the saved value is kept when no connector is loaded.
+  const erpType: string | null = activeConnection?.connector_type?.trim().toLowerCase() || (typeof saved.erp_type === 'string' ? saved.erp_type : null);
+  /** Built field by field: nothing else read from the saved parameters is sent back. */
+  const buildConfig = () => ({
+    templateId: TEMPLATE_ID,
+    agent_name: agentName.trim(),
+    erp_type: erpType,
+    sources: {
+      finance: { active: sources.finance, reglages: financeReglages(finance) },
+      recouvrement: { active: sources.recouvrement, reglages: recouvrementReglages(recouvrement) },
+      achats: { active: sources.achats, reglages: achatsReglages(achats) },
+      exploitation: { active: sources.exploitation, reglages: exploitationReglages(exploitation) },
+    },
+    periode,
+    comparaisons: comparateurs,
+    ecart_significatif_pct: Number(ecart.replace(',', '.')),
+    seuil_sante: Number(seuilSante),
+    priorites,
+    signaux_croises: signaux,
+    decisions,
+    recipients,
+    recipients_cc: recipientsCc,
+    redaction: { ton, consigne: consigne.trim() },
+    trigger_rules: triggerRules,
+    workflow_timezone: getBrowserTimezone(),
+  });
+  const [isDeploying, setIsDeploying] = useState(false);
+  const [erpRequired, setErpRequired] = useState(false);
+  const handleDeploy = async (action: 'deploy_only' | 'run_now') => {
+    if (isDeploying) return;
+    const firstInvalid = [1, 2, 3].find((s) => errors[s]);
+    if (firstInvalid) { showToast(errors[firstInvalid]!, 'err'); setStep(firstInvalid); return; }
+    const config = buildConfig();
+    const done = isEditMode ? 'Modifications enregistrées' : 'Direction Générale déployée';
+    setIsDeploying(true);
+    try {
+      const deployed = await deployAgent(config);
+      // Saved without automatic scheduling: say it, the agent still runs on demand.
+      if (deployed && typeof deployed.avertissement === 'string') showToast(deployed.avertissement, 'err');
+      if (action === 'run_now') {
+        try {
+          await runAgentNow(config.agent_name);
+          showToast(`${done}. Exécution lancée : le rapport arrivera par email.`, 'ok');
+        } catch (runErr) {
+          console.error('[Direction Générale] run-now error:', runErr);
+          showToast(`${done}, mais l’exécution immédiate n’a pas démarré. Relancez-la depuis « Mes agents ».`, 'err');
+        }
+      } else {
+        showToast(`${done}.`, 'ok');
+      }
+      // Back to "Mes agents" (read by the page when the wizard closes).
+      if (typeof window !== 'undefined') sessionStorage.setItem('vmind_wizard_prev_view', 'agents');
+      onCancel();
+    } catch (err: any) {
+      if (err?.status === 428 || err?.code === 'ERP_CONNECTOR_REQUIRED') { setErpRequired(true); return; }
+      if (err?.status === 400 && err?.code === 'INVALID_CONFIG') {
+        setStep(stepOfField(err.field));
+        const src = /^sources\.(\w+)\./.exec(String(err.field || ''))?.[1] as SourceKey | undefined;
+        if (src && SOURCE_KEYS.includes(src)) setPanel(src);
+        showToast(err.message || 'Configuration refusée.', 'err');
+        return;
+      }
+      console.error('[Direction Générale] deploy error:', err);
+      showToast('Le déploiement a échoué. Réessayez dans un instant.', 'err');
+    } finally {
+      setIsDeploying(false);
+    }
+  };
+
   const jour = jourEnvoi(triggerRules);
   const plages = periodeDates(periode, jour);
   const preview: DgPreviewConfig = useMemo(() => ({
-    agentName: agentName.trim(), periode, comparateurs, ecart, seuilSante, priorites, signaux, decisions, sources, finance, recouvrement, achats, recipients, recipientsCc, triggerRules,
-  }), [agentName, periode, comparateurs, ecart, seuilSante, priorites, signaux, decisions, sources, finance, recouvrement, achats, recipients, recipientsCc, triggerRules]);
+    agentName: agentName.trim(), periode, comparateurs, ecart, seuilSante, priorites, signaux, decisions, sources, finance, recouvrement, achats, exploitation, recipients, recipientsCc, triggerRules,
+  }), [agentName, periode, comparateurs, ecart, seuilSante, priorites, signaux, decisions, sources, finance, recouvrement, achats, exploitation, recipients, recipientsCc, triggerRules]);
   const guideEntry = !focus ? null
     : focus.startsWith('fin:') ? FINANCE_GUIDE[focus.slice(4)] ?? null
     : focus.startsWith('rec:') ? RECOUVREMENT_GUIDE[focus.slice(4)] ?? null
-    : focus.startsWith('ach:') ? ((e) => (e ? { title: e.t, text: [e.na, e.how, e.rep].filter(Boolean).join(' '), mood: undefined as GuideMood | undefined } : null))(ACHATS_GUIDE[focus.slice(4)])
+    : focus.startsWith('exp:') ? ((e) => (e ? { title: e.title, text: e.body, mood: undefined as GuideMood | undefined } : null))(EXPL_GUIDE[focus.slice(4)])
+    : focus.startsWith('ach:') ?((e) => (e ? { title: e.t, text: [e.na, e.how, e.rep].filter(Boolean).join(' '), mood: undefined as GuideMood | undefined } : null))(ACHATS_GUIDE[focus.slice(4)])
     : GUIDE[focus] ?? null;
   const highlight = focus ? FOCUS_TO_PART[focus] ?? null : null;
 
@@ -943,7 +1188,7 @@ export const WizardDirectionView: React.FC<{ onCancel: () => void }> = ({ onCanc
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: 'rgba(0, 229, 200, 0.12)', border: '1px solid rgba(0, 229, 200, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', flexShrink: 0 }}>🧭</div>
             <div>
-              <div className="page-title" style={{ fontSize: '16.5px', fontWeight: 700, color: '#FFFFFF' }}>Configuration : {TITRE}</div>
+              <div className="page-title" style={{ fontSize: '16.5px', fontWeight: 700, color: '#FFFFFF' }}>Configuration : {TITRE}{isEditMode ? ' (Modification)' : ''}</div>
               <div className="page-sub" style={{ fontSize: '12px', color: MUTED, marginTop: '2px' }}>Un seul rapport de direction à partir de vos agents Finance &amp; Trésorerie et Recouvrement</div>
             </div>
           </div>
@@ -988,17 +1233,27 @@ export const WizardDirectionView: React.FC<{ onCancel: () => void }> = ({ onCanc
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '12px' }} onMouseEnter={() => setFocus('sources')} onMouseLeave={() => setFocus(null)}>
                     {SOURCES.map((s) => {
                       const k = s.key as SourceKey;
-                      const on = s.available && sources[k];
+                      const on = sources[k];
+                      const dispo_k = available(k);
+                      // An unavailable source can be unchecked (saved choice, edit mode) but never checked.
+                      const showSwitch = dispo_k || on;
                       return (
-                        <div key={s.key} style={{ padding: '14px', borderRadius: '12px', background: on ? 'rgba(0, 229, 200, 0.06)' : 'rgba(255,255,255,0.02)', border: `1px solid ${on ? 'rgba(0, 229, 200, 0.4)' : 'rgba(255,255,255,0.08)'}`, opacity: s.available ? 1 : 0.55, display: 'grid', gap: '8px' }}>
+                        <div key={s.key} style={{ padding: '14px', borderRadius: '12px', background: on ? 'rgba(0, 229, 200, 0.06)' : 'rgba(255,255,255,0.02)', border: `1px solid ${on ? 'rgba(0, 229, 200, 0.4)' : 'rgba(255,255,255,0.08)'}`, opacity: dispo_k || on ? 1 : 0.55, display: 'grid', gap: '8px' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                             <div style={{ fontSize: '14px', fontWeight: 700, color: '#FFFFFF' }}>{s.label}</div>
-                            {s.available
-                              ? <Switch on={on} label={s.label} onChange={(v) => setSources((p) => ({ ...p, [k]: v }))} />
-                              : <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10.5px', fontWeight: 700, padding: '2px 8px', borderRadius: '6px', background: 'rgba(255, 184, 0, 0.12)', color: '#FFB800', border: '1px solid rgba(255, 184, 0, 0.3)' }}><Lock size={10} /> Bientôt</span>}
+                            {k === 'finance' && dispo_k
+                              ? <span title={EXIGEE_TEXTE} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10.5px', fontWeight: 700, padding: '2px 8px', borderRadius: '6px', background: 'rgba(0, 229, 200, 0.1)', color: DG, border: '1px solid rgba(0, 229, 200, 0.3)' }}><Lock size={10} /> Obligatoire</span>
+                              : showSwitch
+                              ? <Switch on={on} label={s.label} onChange={(v) => setSources((p) => ({ ...p, [k]: v && dispo_k ? true : false }))} />
+                              : <span title={dispo?.[k]?.message} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10.5px', fontWeight: 700, padding: '2px 8px', borderRadius: '6px', background: 'rgba(255, 184, 0, 0.12)', color: '#FFB800', border: '1px solid rgba(255, 184, 0, 0.3)' }}><Lock size={10} /> Indisponible</span>}
                           </div>
                           <div style={{ fontSize: '12px', color: MUTED, lineHeight: 1.45 }}>{s.text}</div>
-                          {s.available && (
+                          {!dispo_k && (
+                            <div style={{ fontSize: '11.5px', color: '#FFB800', lineHeight: 1.4 }}>
+                              {on ? 'Indisponible pour le moment : ignorée à l’exécution tant qu’elle le reste.' : 'Indisponible pour le moment.'}{dispo?.[k]?.message ? ` ${dispo[k].message}` : ''}
+                            </div>
+                          )}
+                          {showSwitch && (
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginTop: '2px' }}>
                               <span style={{ fontSize: '11.5px', fontWeight: 600, color: configured[k] ? DG : '#FFB800' }}>{configured[k] ? 'Configuré' : 'À configurer'}</span>
                               <button type="button" onClick={() => setPanel(k)} disabled={!on} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 10px', borderRadius: '8px', cursor: on ? 'pointer' : 'not-allowed', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)', color: '#E2E8F0', fontSize: '12px' }}>
@@ -1077,7 +1332,7 @@ export const WizardDirectionView: React.FC<{ onCancel: () => void }> = ({ onCanc
               </>)}
 
               {step === 4 && (<>
-                <TriggerRulesEditor rules={triggerRules} onChange={setTriggerRules} accent={DG} onFocusField={setFocus}
+                <TriggerRulesEditor rules={triggerRules} onChange={setTriggerRules} accent={DG} onFocusField={setFocus} intervals={DG_INTERVALS}
                   note="En cliquant sur déployer, la Direction Générale lancera chaque source avec ses réglages selon cette planification, puis enverra la synthèse aux destinataires." />
                 {nav('Confirmation')}
               </>)}
@@ -1087,7 +1342,7 @@ export const WizardDirectionView: React.FC<{ onCancel: () => void }> = ({ onCanc
                 <div className="dg-ov">
                   <div className="dg-ov-eye">L’agent en une phrase</div>
                   <p className="dg-ov-txt">
-                    <b>{triggerRules.length === 0 ? 'Sur demande uniquement' : triggerRules.length > 1 ? `Selon ${triggerRules.length} règles de planification` : describeTriggerRule(triggerRules[0])}</b>, la Direction Générale lance {SOURCES.filter((x) => x.available && sources[x.key as SourceKey]).map((x) => x.label).join(' et ') || 'aucune source'} sur <b>{periodeInfo(periode).label.toLowerCase()} ({periodeLabel(periode, jour)})</b>, puis envoie la synthèse à {recipients.length === 1 ? recipients[0] : `${recipients.length} destinataires`}{recipientsCc.length ? `, avec ${recipientsCc.length} personne${recipientsCc.length > 1 ? 's' : ''} en copie` : ''}.
+                    <b>{triggerRules.length === 0 ? 'Sur demande uniquement' : triggerRules.length > 1 ? `Selon ${triggerRules.length} règles de planification` : describeTriggerRule(triggerRules[0])}</b>, la Direction Générale lance {SOURCES.filter((x) => sources[x.key] && available(x.key)).map((x) => x.label).join(' et ') || 'aucune source'} sur <b>{periodeInfo(periode).label.toLowerCase()} ({periodeLabel(periode, jour)})</b>, puis envoie la synthèse à {recipients.length === 1 ? recipients[0] : `${recipients.length} destinataires`}{recipientsCc.length ? `, avec ${recipientsCc.length} personne${recipientsCc.length > 1 ? 's' : ''} en copie` : ''}.
                   </p>
                   {triggerRules.length > 0 && <span className="dg-ov-next">Prochain envoi : {nextSendLabel(triggerRules)}</span>}
                 </div>
@@ -1102,10 +1357,10 @@ export const WizardDirectionView: React.FC<{ onCancel: () => void }> = ({ onCanc
                     <div className="dg-fcard">
                       <span className="dg-fnode" style={{ background: ACCENT, boxShadow: '0 0 0 5px rgba(0,229,200,.12)' }}>1</span>
                       <div className="dg-fcard-h"><b>Sources</b><button type="button" className="dg-link" onClick={() => setStep(1)}>Modifier</button></div>
-                      {(['finance', 'recouvrement', 'achats'] as SourceKey[]).filter((k) => sources[k]).map((k) => (
-                        <div key={k} className={`dg-fsrc ${k === 'recouvrement' ? 'rec' : k === 'achats' ? 'ach' : ''}`}>
+                      {(['finance', 'recouvrement', 'achats', 'exploitation'] as SourceKey[]).filter((k) => sources[k]).map((k) => (
+                        <div key={k} className={`dg-fsrc ${k === 'recouvrement' ? 'rec' : k === 'achats' ? 'ach' : k === 'exploitation' ? 'exp' : ''}`}>
                           <div className="dg-fsrc-h"><span>{SOURCES.find((x) => x.key === k)!.label}</span><button type="button" className="dg-link" onClick={() => setPanel(k)}>⚙ Réglages</button></div>
-                          <FLines lines={!configured[k] ? [['À configurer', 'todo']] : k === 'finance' ? financeLines(finance) : k === 'achats' ? achatsLines(achats) : recouvrementLines(recouvrement)} />
+                          <FLines lines={!configured[k] ? [['À configurer', 'todo']] : k === 'finance' ? financeLines(finance) : k === 'achats' ? achatsLines(achats) : k === 'exploitation' ? exploitationLines(exploitation) : recouvrementLines(recouvrement)} />
                         </div>
                       ))}
                       {nbSources === 0 && <FLines lines={[['Aucune source choisie', 'todo']]} />}
@@ -1130,16 +1385,14 @@ export const WizardDirectionView: React.FC<{ onCancel: () => void }> = ({ onCanc
                   </div>
                 </div>
                 {!showPreview && <DgPreviewFrame c={preview} highlight={highlight} />}
-                <div role="note" style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', padding: '10px 12px', borderRadius: '9px', background: 'rgba(255, 184, 0, 0.10)', border: '1px solid rgba(255, 184, 0, 0.35)', color: '#FFD66B', fontSize: '12.5px', lineHeight: 1.45 }}>
-                  <Lock size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
-                  <span>Le déploiement sera disponible quand le traitement de la Direction Générale sera branché. Rien n’est enregistré pour l’instant.</span>
-                </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                   <Button onClick={() => setStep(4)} style={{ fontSize: '13px', padding: '10px 20px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}><ArrowLeft size={14} /> Retour</Button>
                   <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                    <Button disabled style={{ fontSize: '13px', padding: '10px 18px', opacity: 0.5, cursor: 'not-allowed' }}>Déployer</Button>
-                    <button type="button" className="btn btn-primary" disabled title="Disponible quand le traitement sera branché" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 22px', fontSize: '13.5px', fontWeight: 700, borderRadius: '8px', opacity: 0.5, cursor: 'not-allowed' }}>
-                      <Zap size={15} /><span>Déployer et exécuter maintenant</span>
+                    <Button onClick={() => handleDeploy('deploy_only')} disabled={isDeploying} style={{ fontSize: '13px', padding: '10px 18px' }}>
+                      {isDeploying ? 'Enregistrement…' : isEditMode ? 'Enregistrer' : 'Déployer'}
+                    </Button>
+                    <button type="button" className="btn btn-primary" onClick={() => handleDeploy('run_now')} disabled={isDeploying} aria-busy={isDeploying} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 22px', fontSize: '13.5px', fontWeight: 700, borderRadius: '8px', opacity: isDeploying ? 0.6 : 1 }}>
+                      <Zap size={15} /><span>{isEditMode ? 'Enregistrer et exécuter maintenant' : 'Déployer et exécuter maintenant'}</span>
                     </button>
                   </div>
                 </div>
@@ -1156,8 +1409,43 @@ export const WizardDirectionView: React.FC<{ onCancel: () => void }> = ({ onCanc
       </div>
 
       {panel === 'finance' && <FinancePanel value={finance} agents={agentsOf('finance')} agentsState={agentsState} onFocusField={setFocus} onClose={() => { setFocus(null); setPanel(null); }} onSave={(v) => { setFinance(v); setFocus(null); setPanel(null); }} />}
+      {panel === 'exploitation' && <ExploitationPanel value={exploitation} agents={agentsOf('exploitation')} agentsState={agentsState} onFocusField={setFocus} onClose={() => { setFocus(null); setPanel(null); }} onSave={(v) => { setExploitation(v); setFocus(null); setPanel(null); }} />}
       {panel === 'achats' && <AchatsPanel value={achats} agents={agentsOf('achats')} agentsState={agentsState} onFocusField={setFocus} onClose={() => { setFocus(null); setPanel(null); }} onSave={(v) => { setAchats(v); setFocus(null); setPanel(null); }} />}
       {panel === 'recouvrement' && <RecouvrementPanel value={recouvrement} agents={agentsOf('recouvrement')} agentsState={agentsState} onFocusField={setFocus} onClose={() => { setFocus(null); setPanel(null); }} onSave={(v) => { setRecouvrement(v); setFocus(null); setPanel(null); }} />}
+
+      {/* 428 ERP_CONNECTOR_REQUIRED: same block as the Finance form, with a link to the integrations. */}
+      {erpRequired && typeof document !== 'undefined' && createPortal(
+        <div role="dialog" aria-modal="true" aria-labelledby="dg-erp-required-title" style={{
+          position: 'fixed', inset: 0, background: 'rgba(4, 16, 30, 0.85)', backdropFilter: 'blur(8px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100000, padding: '20px',
+        }}>
+          <div style={{
+            background: 'linear-gradient(180deg, #0A192F 0%, #06101E 100%)', border: '1px solid rgba(0, 229, 200, 0.4)', borderRadius: '16px',
+            padding: '32px', maxWidth: '480px', width: '100%', boxShadow: '0 20px 50px rgba(0,0,0,0.6)', textAlign: 'center',
+          }}>
+            <div aria-hidden style={{ fontSize: '48px', marginBottom: '16px' }}>🔌</div>
+            <h3 id="dg-erp-required-title" style={{ color: '#FFFFFF', fontSize: '20px', fontWeight: 800, marginBottom: '10px' }}>Connexion ERP requise</h3>
+            <p style={{ color: MUTED, fontSize: '14px', lineHeight: 1.6, marginBottom: '24px' }}>
+              Les sources de la <strong>Direction Générale</strong> lisent leurs chiffres dans votre ERP.
+              Connectez votre ERP, puis déployez de nouveau l&apos;agent.
+            </p>
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button type="button" onClick={() => setErpRequired(false)} style={{
+                padding: '10px 18px', borderRadius: '8px', background: 'rgba(255, 255, 255, 0.05)', border: '1px solid rgba(255, 255, 255, 0.1)',
+                color: MUTED, cursor: 'pointer', fontSize: '13px',
+              }}>Fermer</button>
+              <button type="button" onClick={() => {
+                setErpRequired(false);
+                window.dispatchEvent(new CustomEvent('switch-assistant-view', { detail: 'connectors' }));
+              }} style={{
+                padding: '10px 20px', borderRadius: '8px', background: 'linear-gradient(135deg, #00E5C8 0%, #00B4D8 100%)', border: 'none',
+                color: '#04101E', fontWeight: 800, cursor: 'pointer', fontSize: '13px', boxShadow: '0 0 20px rgba(0, 229, 200, 0.4)',
+              }}>Connecter mon ERP</button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
       <VMindGuide
         isOpen={Boolean(guideEntry) || (!panel && !showPreview && step >= 1)}

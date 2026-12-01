@@ -361,6 +361,15 @@ export async function runAgentNow(agentName: string): Promise<any> {
   return res.json();
 }
 
+/** Sources of the Direction Générale and whether each one can run now (backend `.env`). */
+export interface DirectionSource { cle: string; libelle: string; periode: boolean; disponible: boolean; raison?: string; message?: string }
+export async function getDirectionSources(): Promise<DirectionSource[]> {
+  const res = await secureFetch(`${getBaseUrl()}/api/report-agent/direction/sources`, { method: "GET", headers: getAuthHeaders() });
+  if (!res.ok) throw new Error(`Sources de la Direction Générale indisponibles (${res.status})`);
+  const data = await res.json();
+  return Array.isArray(data?.sources) ? data.sources : [];
+}
+
 /**
  * Get lead stats for a specific prospect agent
  */

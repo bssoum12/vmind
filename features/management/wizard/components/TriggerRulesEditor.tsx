@@ -106,6 +106,8 @@ interface TriggerRulesEditorProps {
   note?: string;
   /** Optional hook for the floating guide: receives a field key on focus, null on blur. */
   onFocusField?: (key: string | null) => void;
+  /** Intervals offered (values of INTERVAL_OPTIONS). All of them when absent. */
+  intervals?: string[];
 }
 
 export const TriggerRulesEditor: React.FC<TriggerRulesEditorProps> = ({
@@ -114,7 +116,9 @@ export const TriggerRulesEditor: React.FC<TriggerRulesEditorProps> = ({
   accent = '#FF4757',
   note,
   onFocusField,
+  intervals,
 }) => {
+  const intervalOptions = intervals ? INTERVAL_OPTIONS.filter((o) => intervals.includes(o.value)) : INTERVAL_OPTIONS;
   const focus = (key: string) => () => onFocusField?.(key);
   const blur = () => onFocusField?.(null);
 
@@ -230,7 +234,7 @@ export const TriggerRulesEditor: React.FC<TriggerRulesEditorProps> = ({
                     onBlur={blur}
                     onChange={(e) => update(index, 'interval', e.target.value)}
                   >
-                    {INTERVAL_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                    {intervalOptions.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
                   </select>
                 </div>
               </div>

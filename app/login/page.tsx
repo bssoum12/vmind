@@ -477,9 +477,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     const t = setInterval(() => {
-      setTime(new Date().toLocaleTimeString('fr-FR', { hour12: false }) + ' TND');
+      setTime(new Date().toLocaleTimeString('fr-FR', { hour12: false }) + ' TN');
     }, 1000);
-    setTime(new Date().toLocaleTimeString('fr-FR', { hour12: false }) + ' TND');
+    setTime(new Date().toLocaleTimeString('fr-FR', { hour12: false }) + ' TN');
     return () => clearInterval(t);
   }, []);
 
