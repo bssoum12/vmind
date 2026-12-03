@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { orbitron, syne, jetBrainsMono } from "@/shared/fonts";
+import { orbitron, syne, jetBrainsMono, inter } from "@/shared/fonts";
 import "./globals.css";
 import "@/features/skills/skills-premium.css";
 import { TopBar } from "@/features/layout/TopBar";
@@ -22,7 +22,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="fr" className={`${orbitron.variable} ${syne.variable} ${jetBrainsMono.variable}`}>
+    <html lang="fr" className={`${orbitron.variable} ${syne.variable} ${jetBrainsMono.variable} ${inter.variable}`}>
       <body className={syne.className}>
         <ToastProvider>
           <ModeProvider>

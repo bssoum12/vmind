@@ -1,7 +1,6 @@
 "use client";
 
 import React from 'react';
-import { jwtDecode } from 'jwt-decode';
 import { MiniKpi } from '../../components/ui/MiniKpi';
 import { AGENTS } from '../../shared/constants/data';
 import { LogEntry } from '../../shared/types';
@@ -67,6 +66,11 @@ export const KPI_CARD_VISIBILITY = {
   VSELL_CA_PAR_CLIENT: true,          // skill vsell-kpis : ca_par_client
   VSELL_FIDELISATION: true,           // skill vsell-kpis : fidelisation
   VSELL_PIPELINE: false,              // TRADE_Opportunite / TRADE_stepOpportunite : hors vues
+  VBUY_FACTURES_A_REGLER: false,      // vw_AI_Facture_Achat sans statut de règlement (aligné Agent Achats)
+  VBUY_ACHATS_DU_MOIS: true,          // skill vbuy-purchasing-kpis : get_achats_fournisseurs
+  VBUY_FOURNISSEURS_RETARD: true,     // skill vbuy-purchasing-kpis : get_commandes_achat
+  VBUY_COMMANDES_ATTENTE: true,       // skill vbuy-purchasing-kpis : get_commandes_achat
+  VBUY_REPARTITION_CATEGORIE: true,   // skill vbuy-purchasing-kpis : get_achats_fournisseurs
 };
 
 interface RightPanelProps {
@@ -76,8 +80,14 @@ interface RightPanelProps {
 }
 
 const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, activeAgentId }) => {
-  const { startDate, endDate, updateGlobalDates, error, clearError, notice, clearNotice, fetchKpis, kpisByAgent, loadingByAgent, lastUpdatedByAgent } = useKpis();
-  const [isErpConnected, setIsErpConnected] = React.useState<boolean>(false);
+  const { startDate, endDate, updateGlobalDates, error, clearError, notice, clearNotice, fetchKpis, kpisByAgent, loadingByAgent, lastUpdatedByAgent, isConnectorConnected } = useKpis();
+  const isErpConnected = isConnectorConnected;
+  const isVstock = (activeAgentId || '').toUpperCase() === 'VSTOCK';
+
+  const formatYYYYMMDD = (d?: string) => {
+    if (!d || d.length !== 8) return '';
+    return `${d.substring(6, 8)}/${d.substring(4, 6)}/${d.substring(0, 4)}`;
+  };
 
   const agentKey = (activeAgentId || 'vdata').toLowerCase();
   const agentData = kpisByAgent[agentKey];
@@ -110,26 +120,6 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
   }, [agentData]);
 
   const showEmptyState = !hasKpiData;
-
-  const checkPermissions = (event?: any) => {
-    if (typeof window === 'undefined') return;
-
-    // Priorité au détail de l'événement en direct mcp-session-updated (en mémoire)
-    const sessionDetail = event?.detail;
-    setIsErpConnected(Boolean(sessionDetail && sessionDetail.connected === true));
-  };
-
-  React.useEffect(() => {
-    checkPermissions();
-    const handleUpdate = (e: Event) => checkPermissions(e);
-    window.addEventListener('mcp-session-updated', handleUpdate);
-    window.addEventListener('storage', handleUpdate);
-    return () => {
-      window.removeEventListener('mcp-session-updated', handleUpdate);
-      window.removeEventListener('storage', handleUpdate);
-    };
-  }, []);
-
 
   const [performances, setPerformances] = React.useState<Record<string, number>>({
     VDATA: 0,
@@ -232,7 +222,7 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
                           : 'INDICATEURS CLÉS'}
             </span>
           </div>
-          {isErpConnected && (
+          {isErpConnected && !isVstock && (
             <button
               onClick={() => {
                 const agentKey = (activeAgentId || 'vdata').toLowerCase();
@@ -289,7 +279,7 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
           </div>
         )}
 
-        {/* Mode dégradé : n8n en erreur, l'écran montre le dernier résultat enregistré */}
+        {/* Mode dégradé : service indisponible, l'écran montre le dernier résultat enregistré */}
         {isErpConnected && agentData?._isDegraded && (
           <div role="status" style={{
             fontSize: '11px',
@@ -309,6 +299,25 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
               <div style={{ opacity: 0.85, marginTop: '2px' }}>Cause : {String(agentData._degradedReason)}</div>
             )}
             <div style={{ opacity: 0.85, marginTop: '2px' }}>Réessayez plus tard.</div>
+          </div>
+        )}
+
+        {/* Indication discrète sur une ligne si les données en base correspondent à une autre période */}
+        {isErpConnected && !isVstock && hasKpiData && agentData?._periodMismatch && !agentData?._isDegraded && (
+          <div role="status" style={{
+            fontSize: '10.5px',
+            color: '#FBBF24',
+            marginBottom: '12px',
+            marginTop: formattedLastUpdate ? '-10px' : '-4px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            opacity: 0.9
+          }}>
+            <span style={{ fontSize: '9px' }}>●</span>
+            <span>
+              Données du {formatYYYYMMDD(agentData._snapshotStartDate) || '—'} → {formatYYYYMMDD(agentData._snapshotEndDate) || '—'}
+            </span>
           </div>
         )}
 
@@ -494,7 +503,23 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
             )}
 
             {/* Affichage de l'état En attente si aucune donnée n'est stockée en base */}
-            {showEmptyState ? (
+            {isVstock ? (
+              <div style={{
+                padding: '24px 16px',
+                backgroundColor: 'rgba(6, 17, 31, 0.55)',
+                border: `1px solid ${agentBorderColor}`,
+                borderRadius: '10px',
+                textAlign: 'center',
+                color: 'var(--muted)',
+                fontSize: '12px',
+                lineHeight: 1.5
+              }}>
+                <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--white)', marginBottom: '6px' }}>
+                  Stocks &amp; Inventaire
+                </div>
+                Les indicateurs de ce domaine seront bientôt disponibles.
+              </div>
+            ) : showEmptyState ? (
               <KpiEmptyState 
                 agentId={activeAgentId || 'VDATA'} 
                 onLaunch={() => fetchKpis(agentKey, true)} 
@@ -542,11 +567,11 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
                 {KPI_CARD_VISIBILITY.VFIN_TAUX_MARGE && <VfinMarginCard activeAgentId={activeAgentId} />}
                 {KPI_CARD_VISIBILITY.VFIN_TOP_CLIENTS && <VfinTopClientsCard activeAgentId={activeAgentId} />}
                 {KPI_CARD_VISIBILITY.VFIN_TRESORERIE && <VfinTresorerieCard activeAgentId={activeAgentId} />}
-                <VbuyFacturesAReglerCard activeAgentId={activeAgentId} onInsertPrompt={onInsertPrompt} />
-                <VbuyAchatsDuMoisCard activeAgentId={activeAgentId} onInsertPrompt={onInsertPrompt} />
-                <VbuyFournisseursEnRetardCard activeAgentId={activeAgentId} onInsertPrompt={onInsertPrompt} />
-                <VbuyCommandesEnAttenteCard activeAgentId={activeAgentId} onInsertPrompt={onInsertPrompt} />
-                <VbuyRepartitionCategoriePieCard activeAgentId={activeAgentId} onInsertPrompt={onInsertPrompt} />
+                {KPI_CARD_VISIBILITY.VBUY_FACTURES_A_REGLER && <VbuyFacturesAReglerCard activeAgentId={activeAgentId} onInsertPrompt={onInsertPrompt} />}
+                {KPI_CARD_VISIBILITY.VBUY_ACHATS_DU_MOIS && <VbuyAchatsDuMoisCard activeAgentId={activeAgentId} onInsertPrompt={onInsertPrompt} />}
+                {KPI_CARD_VISIBILITY.VBUY_FOURNISSEURS_RETARD && <VbuyFournisseursEnRetardCard activeAgentId={activeAgentId} onInsertPrompt={onInsertPrompt} />}
+                {KPI_CARD_VISIBILITY.VBUY_COMMANDES_ATTENTE && <VbuyCommandesEnAttenteCard activeAgentId={activeAgentId} onInsertPrompt={onInsertPrompt} />}
+                {KPI_CARD_VISIBILITY.VBUY_REPARTITION_CATEGORIE && <VbuyRepartitionCategoriePieCard activeAgentId={activeAgentId} onInsertPrompt={onInsertPrompt} />}
                 {KPI_CARD_VISIBILITY.VMOVE_BL_NON_FACTURES && <VmoveBlNonFacturesCard activeAgentId={activeAgentId} onInsertPrompt={onInsertPrompt} />}
                 {KPI_CARD_VISIBILITY.VMOVE_FLUX_ACTIFS && <VmoveActiveFlowsMapCard activeAgentId={activeAgentId} onInsertPrompt={onInsertPrompt} />}
                 {KPI_CARD_VISIBILITY.VMOVE_DOSSIERS_OUVERTS && <VmoveDossiersOuvertsCard activeAgentId={activeAgentId} onInsertPrompt={onInsertPrompt} />}

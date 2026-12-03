@@ -258,7 +258,7 @@ export const VmoveDossiersEnRetardCard: React.FC<VmoveDossiersEnRetardCardProps>
               Dossiers en Retard
             </h3>
             <p style={{ fontSize: '10px', color: '#94A3B8', margin: 0, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              Suivi des Délais ETA / ATA • n8n KPI
+              Arrivées en retard &amp; dossiers en cours
             </p>
           </div>
         </div>
@@ -868,7 +868,7 @@ export const VmoveDossiersEnRetardCard: React.FC<VmoveDossiersEnRetardCardProps>
                     <th style={{ padding: '8px 4px', width: '22%' }}>Réf Dossier</th>
                     <th style={{ padding: '8px 4px', width: '28%' }}>Client</th>
                     <th style={{ padding: '8px 4px', width: '14%' }}>Sens</th>
-                    <th style={{ padding: '8px 4px', width: '14%' }}>ETA / ATA</th>
+                    <th style={{ padding: '8px 4px', width: '14%' }}>Prévue / Réelle</th>
                     <th style={{ padding: '8px 4px', width: '22%', textAlign: 'right' }}>Retard</th>
                   </tr>
                 </thead>
@@ -900,8 +900,8 @@ export const VmoveDossiersEnRetardCard: React.FC<VmoveDossiersEnRetardCardProps>
                             </span>
                           </td>
                           <td style={{ padding: '10px 4px', color: '#CBD5E1', fontSize: '10px', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            <div>ETA: {d.eta || 'N/A'}</div>
-                            <div style={{ color: '#F87171', fontWeight: 700 }}>ATA: {d.ata || 'N/A'}</div>
+                            <div>Prévue : {d.eta || '—'}</div>
+                            <div style={{ color: '#F87171', fontWeight: 700 }}>Réelle : {d.ata || 'En cours'}</div>
                           </td>
                           <td style={{ padding: '10px 4px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                             <span style={{

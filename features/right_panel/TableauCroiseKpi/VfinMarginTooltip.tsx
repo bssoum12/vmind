@@ -142,6 +142,7 @@ export const VfinMarginTooltip: React.FC<VfinMarginTooltipProps> = ({
   return createPortal(
     <motion.div
       ref={tooltipRef}
+      className="kpi-portal-surface"
       initial={{ opacity: 0, scale: 0.95, y: isBottomHalf ? 15 : -15, x: 8 }}
       animate={{ opacity: 1, scale: 1, y: 0, x: 0 }}
       exit={{ opacity: 0, scale: 0.95, y: isBottomHalf ? 15 : -15, x: 8 }}
@@ -160,7 +161,7 @@ export const VfinMarginTooltip: React.FC<VfinMarginTooltipProps> = ({
         boxShadow: `0 20px 50px rgba(0,0,0,0.6), 0 0 30px ${statusColor}0D`,
         zIndex: 999999,
         padding: "20px",
-        fontFamily: "var(--font-mono)",
+        fontFamily: "var(--font-kpi, 'Inter', sans-serif)",
         color: "var(--white)",
         boxSizing: "border-box",
       }}

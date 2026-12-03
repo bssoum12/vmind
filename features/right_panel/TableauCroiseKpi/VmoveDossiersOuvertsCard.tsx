@@ -280,7 +280,7 @@ export const VmoveDossiersOuvertsCard: React.FC<VmoveDossiersOuvertsCardProps> =
               Dossiers Ouverts
             </h3>
             <p style={{ fontSize: '10px', color: '#94A3B8', margin: 0, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              Exploitation VMOVE • n8n KPI
+              Exploitation &amp; Transport
             </p>
           </div>
         </div>

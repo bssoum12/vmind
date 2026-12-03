@@ -422,6 +422,7 @@ export const KpiTooltip: React.FC<KpiTooltipProps> = ({
 
   return createPortal(
     <div
+      className="kpi-portal-surface"
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       style={{
@@ -459,9 +460,10 @@ export const KpiTooltip: React.FC<KpiTooltipProps> = ({
           borderBottom: "1px solid rgba(0, 240, 255, 0.15)",
           paddingBottom: "8px",
           marginBottom: "16px",
-          fontSize: "8px",
-          color: "rgba(0, 240, 255, 0.8)",
-          letterSpacing: "1px",
+          fontSize: "10px",
+          fontWeight: 600,
+          color: "rgba(0, 240, 255, 0.85)",
+          letterSpacing: "0.06em",
           textTransform: "uppercase",
           fontFamily: "var(--font-mono), monospace",
         }}

@@ -268,7 +268,7 @@ export const VmoveBlNonFacturesCard: React.FC<VmoveBlNonFacturesCardProps> = ({
               BL Non Facturés
             </h3>
             <p style={{ fontSize: '10px', color: '#94A3B8', margin: 0, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              Bons de Livraison Émis • n8n KPI
+              Bons de Livraison Émis
             </p>
           </div>
         </div>

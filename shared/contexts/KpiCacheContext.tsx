@@ -3,7 +3,6 @@
 import React, { createContext, useContext, useState, useRef, useEffect } from 'react';
 import { fetchN8nKpis } from '../api/n8n-api';
 import { useConnections } from './ConnectionsContext';
-import { jwtDecode } from 'jwt-decode';
 
 interface KpiCacheContextType {
   startDate: string; // Format YYYYMMDD
@@ -21,6 +20,7 @@ interface KpiCacheContextType {
   activeAgentId: string;
   setActiveAgentId: (agentId: string) => void;
   clientId: string;
+  isConnectorConnected: boolean;
 }
 
 const KpiCacheContext = createContext<KpiCacheContextType | undefined>(undefined);
@@ -54,18 +54,23 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<any>(null);
-  const [isConnectorConnected, setIsConnectorConnected] = useState<boolean>(false);
   const { activeConnection } = useConnections();
+  // M5: single source of truth for connected state (never desynced by secondary-connector events)
+  const isConnectorConnected = Boolean(activeConnection && activeConnection.status === 'connected');
   const lastActiveConnKeyRef = useRef<string>('');
   const lastPassiveFetchKeyRef = useRef<string>('');
+  // M6: sequence & active-period guards so a slow response from a previous period never overwrites the new one
+  const latestPeriodRef = useRef<string>(`${defaultStart}_${defaultEnd}`);
+  const latestRequestSeqByAgentRef = useRef<Record<string, number>>({});
+  // True once the user manually edits Début/Fin; before that, initial passive load syncs inputs to the snapshot's real period
+  const hasUserEditedDatesRef = useRef<boolean>(false);
   // Incrémenté quand les cartes sont vidées : relance la lecture passive même si
   // « déconnecté » puis « connecté » arrivent dans le même rendu
   const [passiveReloadToken, setPassiveReloadToken] = useState<number>(0);
 
   useEffect(() => {
     if (activeConnection && activeConnection.status === 'connected') {
-      setIsConnectorConnected(true);
-      const connKey = `${activeConnection.id}_${activeConnection.client_id || 'DEMO'}`;
+      const connKey = `${activeConnection.id}_${activeConnection.connector_type || 'tralis'}_${activeConnection.client_id || 'DEMO'}`;
       if (lastActiveConnKeyRef.current !== connKey) {
         lastActiveConnKeyRef.current = connKey;
         // Roles come from the VMIND user only: no admin role is ever assumed
@@ -76,14 +81,14 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
         }));
         setKpisByAgent({});
         setLastUpdatedByAgent({});
+        hasUserEditedDatesRef.current = false;
         // Cartes vidées : la prochaine lecture passive doit relire la base
         lastPassiveFetchKeyRef.current = '';
         setPassiveReloadToken(t => t + 1);
       }
-    } else if (activeConnection && activeConnection.status !== 'connected') {
+    } else {
       if (lastActiveConnKeyRef.current !== 'disconnected') {
         lastActiveConnKeyRef.current = 'disconnected';
-        setIsConnectorConnected(false);
         setKpisByAgent({});
         setLastUpdatedByAgent({});
         // Cartes vidées : à la reconnexion, la lecture passive relira la base
@@ -91,64 +96,46 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
         setPassiveReloadToken(t => t + 1);
       }
     }
-  }, [activeConnection?.id, activeConnection?.status, activeConnection?.client_id]);
+  }, [activeConnection?.id, activeConnection?.status, activeConnection?.client_id, activeConnection?.connector_type]);
 
   useEffect(() => {
-    const checkInitialStatus = async () => {
+    const loadCurrentUser = async () => {
       if (typeof window !== 'undefined' && (window.location.pathname === '/login' || window.location.pathname.startsWith('/login') || window.location.pathname.startsWith('/reset-password'))) {
         return;
       }
       try {
-        const baseUrl = process.env.NEXT_PUBLIC_API_URL ;
-        const res = await fetch(`${baseUrl}/api/connectors/tralis/status`, { credentials: 'include' });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.ok && data.connected) {
-            setIsConnectorConnected(true);
-            // Roles come from the VMIND user, never from the ERP login of the connection
-            const meRes = await fetch(`${baseUrl}/api/auth/vmind/me`, { credentials: 'include' }).catch(() => null);
-            const me = meRes?.ok ? await meRes.json() : null;
-            const rawRoles = me?.user?.roles ?? me?.user?.role;
-            setCurrentUser({
-              username: me?.user?.username || '',
-              client_id: data.client_id || 'LOCAL',
-              roles: Array.isArray(rawRoles) ? rawRoles : rawRoles ? [rawRoles] : []
-            });
-          } else {
-            setIsConnectorConnected(false);
-
-          }
+        const baseUrl = process.env.NEXT_PUBLIC_API_URL || '';
+        const meRes = await fetch(`${baseUrl}/api/auth/vmind/me`, { credentials: 'include' }).catch(() => null);
+        const me = meRes?.ok ? await meRes.json() : null;
+        if (me?.user) {
+          const rawRoles = me.user.roles ?? me.user.role;
+          setCurrentUser((prev: any) => ({
+            ...(prev || {}),
+            username: me.user.username || prev?.username || '',
+            client_id: prev?.client_id || me.user.client_id || 'LOCAL',
+            roles: Array.isArray(rawRoles) ? rawRoles : rawRoles ? [rawRoles] : []
+          }));
         }
       } catch {
-        setIsConnectorConnected(false);
-
+        // Silent: auth state managed by login flow
       }
     };
-    checkInitialStatus();
+    loadCurrentUser();
 
+    // M5: mcp-session-updated only resets cached cards / reloads passive state; never overrides activeConnection status
     const handleMcpUpdate = (event?: any) => {
       const sessionDetail = event?.detail;
-      if (!sessionDetail || sessionDetail === null || sessionDetail.connected === false) {
-        setIsConnectorConnected(false);
-
-        const user = sessionDetail?.user;
-        if (user) {
-          setCurrentUser(user);
-        }
-        setKpisByAgent({});
-        setLastUpdatedByAgent({});
-        // Cartes vidées : dès que le connecteur est de nouveau signalé connecté,
-        // la lecture passive relit la dernière actualisation en base (jamais n8n)
-        lastPassiveFetchKeyRef.current = '';
-        setPassiveReloadToken(t => t + 1);
-        setError(null);
+      const user = sessionDetail?.user || (sessionDetail && typeof sessionDetail === 'object' && sessionDetail.connected !== false ? sessionDetail : null);
+      if (user && typeof user === 'object') {
+        setCurrentUser((prev: any) => ({ ...(prev || {}), ...user }));
+      }
+      setKpisByAgent({});
+      setLastUpdatedByAgent({});
+      lastPassiveFetchKeyRef.current = '';
+      setPassiveReloadToken(t => t + 1);
+      setError(null);
+      if (!sessionDetail || sessionDetail.connected === false) {
         setLoadingByAgent({});
-      } else {
-        const user = sessionDetail?.user || sessionDetail;
-        if (user) {
-          setCurrentUser(user);
-        }
-        setIsConnectorConnected(true);
       }
     };
     window.addEventListener('mcp-session-updated', handleMcpUpdate);
@@ -156,6 +143,9 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
   }, []);
 
   const updateGlobalDates = (start: string, end: string) => {
+    hasUserEditedDatesRef.current = true;
+    latestPeriodRef.current = `${start}_${end}`;
+    setError(null);
     setStartDate(start);
     setEndDate(end);
   };
@@ -178,12 +168,18 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
     }
 
     const cooldownKey = targetTool ? `${allowedAgentUpper}_${targetTool}` : `${allowedAgentUpper}_ALL`;
+    const reqPeriod = `${startDate}_${endDate}`;
+    const reqSeq = (latestRequestSeqByAgentRef.current[agentKey] || 0) + 1;
+    latestRequestSeqByAgentRef.current[agentKey] = reqSeq;
 
     // Compteur d'actualisation : décidé par le backend (KPI_REFRESH_COOLDOWN_MINUTES).
     // Pendant le compteur, le backend renvoie le dernier calcul enregistré avec _cooldown, sans appeler n8n.
 
     // Set loading state for this agent independently (never aborts other specialists)
-    if (force) { setLoadingByAgent(prev => ({ ...prev, [agentKey]: true })); }
+    if (force) {
+      setError(null);
+      setLoadingByAgent(prev => ({ ...prev, [agentKey]: true }));
+    }
     const refreshStartedAt = Date.now();
     try {
       const clientId = currentUser?.client_id || 'LOCAL';
@@ -211,6 +207,38 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
         if (elapsed < MIN_LOADING_MS) {
           await new Promise(resolve => setTimeout(resolve, MIN_LOADING_MS - elapsed));
         }
+      }
+
+      // M6: ignorer une réponse lente si une requête plus récente a été lancée ou si la période globale a changé
+      if (latestRequestSeqByAgentRef.current[agentKey] !== reqSeq || latestPeriodRef.current !== reqPeriod) {
+        console.log(`[KPI CONTEXT] Réponse obsolète ignorée pour ${allowedAgentUpper} (${reqPeriod} != ${latestPeriodRef.current})`);
+        return;
+      }
+
+      // Efface toute erreur précédente (ex. dépassement temporaire > 366 j lors de la saisie des deux dates)
+      setError(null);
+
+      // Si l'utilisateur n'a pas encore modifié les dates, aligner les sélecteurs sur la période réelle du snapshot chargé
+      let effectivePeriodMismatch = Boolean(response?._periodMismatch);
+      if (
+        !force &&
+        !targetTool &&
+        !hasUserEditedDatesRef.current &&
+        response?._stored &&
+        typeof response?._snapshotStartDate === 'string' &&
+        typeof response?._snapshotEndDate === 'string' &&
+        response._snapshotStartDate.length === 8 &&
+        response._snapshotEndDate.length === 8
+      ) {
+        const snapStart = response._snapshotStartDate;
+        const snapEnd = response._snapshotEndDate;
+        if (snapStart !== startDate || snapEnd !== endDate) {
+          latestPeriodRef.current = `${snapStart}_${snapEnd}`;
+          lastPassiveFetchKeyRef.current = `${agentKey}_${snapStart}_${snapEnd}_${activeConnection?.connector_type || 'tralis'}_${activeConnection?.client_id || currentUser?.client_id || 'LOCAL'}`;
+          setStartDate(snapStart);
+          setEndDate(snapEnd);
+        }
+        effectivePeriodMismatch = false;
       }
 
       // Si le backend indique qu'aucune donnée n'est encore stockée en base (État 'En attente')
@@ -254,22 +282,24 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
             _stored: true
           };
         } else {
-          // Full agent load: extract nested agent key if present
+          // Full agent load: replace cleanly so stale keys or old mismatch flags never linger across periods
           const extractedData = response && typeof response === 'object' 
             ? (response[agentKey] || response[allowedAgentUpper] || response) 
             : response;
 
           updatedAgentData = {
-            ...existingAgentData,
-            ...(typeof extractedData === 'object' ? extractedData : { data: extractedData }),
+            ...(typeof extractedData === 'object' && extractedData !== null ? extractedData : { data: extractedData }),
             _stored: true
           };
         }
 
-        // Mode dégradé : l'état suit toujours la dernière réponse (s'efface au prochain calcul réussi)
+        // Mode dégradé & écart de période : suit toujours la dernière réponse
         updatedAgentData._isDegraded = Boolean(response?._isDegraded);
         updatedAgentData._degradedWarning = response?._isDegraded ? response._degradedWarning : undefined;
         updatedAgentData._degradedReason = response?._isDegraded ? response._degradedReason : undefined;
+        updatedAgentData._periodMismatch = effectivePeriodMismatch;
+        updatedAgentData._snapshotStartDate = response?._snapshotStartDate || undefined;
+        updatedAgentData._snapshotEndDate = response?._snapshotEndDate || undefined;
 
         return {
           ...prev,
@@ -289,12 +319,13 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
       }
 
     } catch (err: any) {
+      if (latestRequestSeqByAgentRef.current[agentKey] !== reqSeq || latestPeriodRef.current !== reqPeriod) {
+        return;
+      }
       const errMsg = err?.message || "";
       // Interception silencieuse si le connecteur est déconnecté ou accès refusé (403)
       if (errMsg.includes("403") || errMsg.includes("401") || errMsg.includes("502") || errMsg.includes("Accès refusé") || errMsg.includes("tenant non autorisé") || errMsg.includes("Impossible de joindre") || errMsg.includes("Cannot POST")) {
-        console.warn(`[KPI CONTEXT] Connecteur ERP non connecté ou accès refusé (403) — passage silencieux à l'état requis.`);
-        setIsConnectorConnected(false);
-
+        console.warn(`[KPI CONTEXT] Connecteur ERP non connecté ou accès refusé (403) — erreur masquée.`);
         setError(null);
       } else {
         console.error(`[KPI CONTEXT] Error fetching KPIs for ${allowedAgentUpper}:`, err);
@@ -305,7 +336,9 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
         setError(msg);
       }
     } finally {
-      if (force) { setLoadingByAgent(prev => ({ ...prev, [agentKey]: false })); }
+      if (force && latestRequestSeqByAgentRef.current[agentKey] === reqSeq) {
+        setLoadingByAgent(prev => ({ ...prev, [agentKey]: false }));
+      }
     }
   };
 
@@ -319,11 +352,11 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
     if (lowerAgent !== 'vdata' && lowerAgent !== 'vfin' && lowerAgent !== 'vsell' && lowerAgent !== 'vbuy' && lowerAgent !== 'vmove') return;
 
     // Interrogation de la base PostgreSQL en mode passif (force = false)
-    const fetchKey = `${lowerAgent}_${startDate}_${endDate}_${currentUser?.client_id || 'LOCAL'}`;
+    const fetchKey = `${lowerAgent}_${startDate}_${endDate}_${activeConnection?.connector_type || 'tralis'}_${activeConnection?.client_id || currentUser?.client_id || 'LOCAL'}`;
     if (lastPassiveFetchKeyRef.current === fetchKey) return;
     lastPassiveFetchKeyRef.current = fetchKey;
     fetchKpis(lowerAgent, false);
-  }, [startDate, endDate, activeAgentId, currentUser?.username, currentUser?.client_id, isConnectorConnected, passiveReloadToken]);
+  }, [startDate, endDate, activeAgentId, currentUser?.username, currentUser?.client_id, activeConnection?.client_id, activeConnection?.connector_type, isConnectorConnected, passiveReloadToken]);
 
   // Polling automatique si un calcul est en cours en tâche de fond pour l'agent actif
   const currentAgentForPoll = (activeAgentId || 'VDATA').toLowerCase();
@@ -369,7 +402,8 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
         clearNotice,
         activeAgentId,
         setActiveAgentId,
-        clientId: currentUser?.client_id || 'LOCAL'
+        clientId: activeConnection?.client_id || currentUser?.client_id || 'LOCAL',
+        isConnectorConnected
       }}
     >
       {children}

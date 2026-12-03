@@ -1,4 +1,12 @@
-import { Orbitron, Syne, JetBrains_Mono } from 'next/font/google';
+import { Orbitron, Syne, JetBrains_Mono, Inter } from 'next/font/google';
+
+export const inter = Inter({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-kpi',
+  display: 'swap',
+  fallback: ['system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+});
 
 export const orbitron = Orbitron({
   subsets: ['latin'],

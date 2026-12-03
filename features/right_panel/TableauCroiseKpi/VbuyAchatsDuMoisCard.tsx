@@ -331,7 +331,8 @@ export const VbuyAchatsDuMoisCard: React.FC<VbuyAchatsDuMoisCardProps> = ({
 
             {/* Floating Popover Widget Opening to the Left */}
             {isCardHovered && mounted && createPortal(
-              <div 
+              <div
+                className="kpi-portal-surface"
                 onMouseEnter={handleMouseEnterCard}
                 onMouseLeave={handleMouseLeaveCard}
                 style={{
