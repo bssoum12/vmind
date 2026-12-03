@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { useKpis } from '@/shared/contexts/KpiCacheContext';
 import { TrendingUp, TrendingDown, RefreshCw, Building2, ChevronRight, Info, ShoppingCart } from 'lucide-react';
 import { AnimatedNumber } from './AnimatedNumber';
+import { resolveKpiCurrency } from './kpiCurrency';
 
 interface VbuyAchatsDuMoisCardProps {
   activeAgentId?: string;
@@ -77,11 +78,13 @@ export const VbuyAchatsDuMoisCard: React.FC<VbuyAchatsDuMoisCardProps> = ({
   const paginatedFactures = facturesMoisActuel.slice((page - 1) * pageSize, page * pageSize);
 
   const isPositiveTrend = summary.variation_pct >= 0;
+  const currency = resolveKpiCurrency(agentData, payload);
 
-  const formatTND = (val: any) => {
+  const formatAmount = (val: any) => {
     const num = typeof val === 'number' ? val : parseFloat(val) || 0;
     const truncated = Math.trunc(num * 1000) / 1000;
-    return new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(truncated) + ' TND';
+    const formatted = new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(truncated);
+    return currency ? `${formatted} ${currency}` : formatted;
   };
 
   const formatNumberOnly = (val: any) => {
@@ -253,7 +256,7 @@ export const VbuyAchatsDuMoisCard: React.FC<VbuyAchatsDuMoisCardProps> = ({
                   overflow: 'hidden',
                   textOverflow: 'ellipsis'
                 }}>
-                  <AnimatedNumber value={summary.total_achats_mois_actuel_tnd} formatter={formatTND} />
+                  <AnimatedNumber value={summary.total_achats_mois_actuel_tnd} formatter={formatAmount} />
                 </div>
 
                 {/* Sub-Metrics Row */}
@@ -292,7 +295,7 @@ export const VbuyAchatsDuMoisCard: React.FC<VbuyAchatsDuMoisCardProps> = ({
                 <div style={{ marginTop: '6px', fontSize: '9px', color: '#94A3B8', display: 'flex', alignItems: 'center', gap: '4px' }}>
                   <span style={{ color: '#64748B' }}>{summary.nom_mois_precedent} :</span>
                   <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#CBD5E1' }}>
-                    <AnimatedNumber value={summary.total_achats_mois_precedent_tnd} formatter={formatTND} />
+                    <AnimatedNumber value={summary.total_achats_mois_precedent_tnd} formatter={formatAmount} />
                   </span>
                 </div>
 
@@ -423,7 +426,7 @@ export const VbuyAchatsDuMoisCard: React.FC<VbuyAchatsDuMoisCardProps> = ({
                           FACTURES D'ACHAT DU MOIS
                         </div>
                         <div style={{ fontSize: '14px', fontWeight: 900, color: '#10B981', fontFamily: 'monospace', lineHeight: 1.1 }}>
-                          <AnimatedNumber value={summary.total_achats_mois_actuel_tnd} formatter={formatTND} />
+                          <AnimatedNumber value={summary.total_achats_mois_actuel_tnd} formatter={formatAmount} />
                         </div>
                         <div style={{ fontSize: '9px', color: '#A7F3D0', marginTop: '2px' }}>
                           <AnimatedNumber value={summary.nb_factures_mois_actuel} /> facture(s) validée(s)
@@ -488,7 +491,7 @@ export const VbuyAchatsDuMoisCard: React.FC<VbuyAchatsDuMoisCardProps> = ({
                               </div>
                               <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: '6px' }}>
                                 <div style={{ fontWeight: 800, color: '#10B981', fontFamily: 'monospace' }}>
-                                  {formatTND(f.montant_tnd)}
+                                  {formatAmount(f.montant_tnd)}
                                 </div>
                                 <div style={{ fontSize: '8px', color: '#CBD5E1' }}>
                                   Date: {f.date_facture || 'N/A'}
@@ -570,7 +573,7 @@ export const VbuyAchatsDuMoisCard: React.FC<VbuyAchatsDuMoisCardProps> = ({
           {topSuppliers.length > 0 && (
             <div>
               <div style={{ fontSize: '9px', fontWeight: 700, color: '#CBD5E1', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                Top Fournisseurs du Mois (TND)
+                Top Fournisseurs du Mois{currency ? ` (${currency})` : ''}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 {topSuppliers.slice(0, 5).map((sup: any, idx: number) => (

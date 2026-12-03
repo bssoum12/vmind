@@ -1,8 +1,9 @@
 "use client";
 
-import React, { createContext, useContext, useState, useRef, useEffect } from 'react';
+import React, { createContext, useContext, useState, useRef, useEffect, useCallback } from 'react';
 import { fetchN8nKpis } from '../api/n8n-api';
 import { useConnections } from './ConnectionsContext';
+import { useKpiSocket, KpiUpdateEvent } from '../hooks/useKpiSocket';
 
 interface KpiCacheContextType {
   startDate: string; // Format YYYYMMDD
@@ -241,13 +242,29 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
         effectivePeriodMismatch = false;
       }
 
+      // Si le backend a accepté le calcul en arrière-plan (HTTP 202 Accepted)
+      if (response && (response.status === 'accepted' || response.status === 'in_progress')) {
+        setLoadingByAgent(prev => ({ ...prev, [agentKey]: true }));
+        setKpisByAgent(prev => {
+          const existing = prev[agentKey];
+          return {
+            ...prev,
+            [agentKey]: existing
+              ? { ...existing, _inProgress: true, _currency: response._currency ?? existing._currency }
+              : { _stored: false, _inProgress: true, _currency: response._currency }
+          };
+        });
+        return;
+      }
+
       // Si le backend indique qu'aucune donnée n'est encore stockée en base (État 'En attente')
       if (response && response.stored === false) {
+        const stillRunning = Boolean(response.inProgress);
         setKpisByAgent(prev => ({
           ...prev,
-          [agentKey]: { _stored: false, _inProgress: Boolean(response.inProgress) }
+          [agentKey]: { _stored: false, _inProgress: stillRunning, _currency: response._currency }
         }));
-        setLoadingByAgent(prev => ({ ...prev, [agentKey]: false }));
+        setLoadingByAgent(prev => ({ ...prev, [agentKey]: stillRunning }));
         return;
       }
 
@@ -293,7 +310,9 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
           };
         }
 
-        // Mode dégradé & écart de période : suit toujours la dernière réponse
+        // Mode dégradé, devise dynamique & écart de période : suit toujours la dernière réponse
+        updatedAgentData._inProgress = Boolean(response?._inProgress);
+        updatedAgentData._currency = response?._currency ?? response?._meta?.currency ?? updatedAgentData._currency ?? '';
         updatedAgentData._isDegraded = Boolean(response?._isDegraded);
         updatedAgentData._degradedWarning = response?._isDegraded ? response._degradedWarning : undefined;
         updatedAgentData._degradedReason = response?._isDegraded ? response._degradedReason : undefined;
@@ -306,6 +325,9 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
           [agentKey]: updatedAgentData
         };
       });
+
+      // Synchronise le spinner avec l'état Redis retourné (ex. F5 pendant une actualisation ou après redémarrage backend)
+      setLoadingByAgent(prev => ({ ...prev, [agentKey]: Boolean(response?._inProgress) }));
 
       // Actualisation pendant le compteur du backend : aucune notification affichée.
       // L'utilisateur voit une actualisation normale ; « Dernière actualisation » garde l'heure réelle du calcul (_updatedAt).
@@ -322,6 +344,9 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
       if (latestRequestSeqByAgentRef.current[agentKey] !== reqSeq || latestPeriodRef.current !== reqPeriod) {
         return;
       }
+      if (force) {
+        setLoadingByAgent(prev => ({ ...prev, [agentKey]: false }));
+      }
       const errMsg = err?.message || "";
       // Interception silencieuse si le connecteur est déconnecté ou accès refusé (403)
       if (errMsg.includes("403") || errMsg.includes("401") || errMsg.includes("502") || errMsg.includes("Accès refusé") || errMsg.includes("tenant non autorisé") || errMsg.includes("Impossible de joindre") || errMsg.includes("Cannot POST")) {
@@ -335,12 +360,62 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
         }
         setError(msg);
       }
-    } finally {
-      if (force && latestRequestSeqByAgentRef.current[agentKey] === reqSeq) {
-        setLoadingByAgent(prev => ({ ...prev, [agentKey]: false }));
-      }
     }
   };
+
+  // Réception temps réel via Socket.io (`user_${username}` -> `kpi_update`)
+  const handleSocketKpiUpdate = useCallback((event: KpiUpdateEvent) => {
+    const evtAgent = (event.agentId || '').toLowerCase();
+    if (!evtAgent) return;
+
+    // Ignorer un événement d'une autre période si l'utilisateur a changé de dates entre-temps
+    const evtPeriod = `${event.startDate}_${event.endDate}`;
+    if (event.startDate && event.endDate && latestPeriodRef.current !== evtPeriod) {
+      return;
+    }
+
+    setLoadingByAgent(prev => ({ ...prev, [evtAgent]: false }));
+    setKpisByAgent(prev => {
+      const existing = prev[evtAgent];
+      if (!existing) return prev;
+      return {
+        ...prev,
+        [evtAgent]: {
+          ...existing,
+          _inProgress: false,
+          ...(event.status === 'degraded'
+            ? {
+                _isDegraded: true,
+                _degradedReason: event.degradedReason || event.error,
+                _degradedWarning: "Service d'analyse temporairement inaccessible. Dernier instantané conservé."
+              }
+            : {})
+        }
+      };
+    });
+
+    if (event.status === 'error') {
+      setError(event.error || "Impossible d'actualiser les indicateurs.");
+      return;
+    }
+
+    if (event.status === 'completed' || event.status === 'recovered') {
+      lastPassiveFetchKeyRef.current = '';
+      fetchKpis(evtAgent, false);
+    }
+  }, [activeConnection?.id, activeConnection?.client_id, activeConnection?.connector_type, currentUser, startDate, endDate, isConnectorConnected]);
+
+  // Après reconnexion Socket.io (ex. redémarrage backend en plein calcul), réconcilier les agents en chargement
+  const handleSocketReconnect = useCallback(() => {
+    const activeLower = (activeAgentId || 'VDATA').toLowerCase();
+    lastPassiveFetchKeyRef.current = '';
+    if (isConnectorConnected && currentUser) {
+      fetchKpis(activeLower, false);
+    }
+  }, [activeAgentId, isConnectorConnected, currentUser, startDate, endDate, activeConnection?.id]);
+
+  const isAuthPage = typeof window !== 'undefined' && (window.location.pathname === '/login' || window.location.pathname.startsWith('/login') || window.location.pathname.startsWith('/reset-password'));
+  useKpiSocket(Boolean(currentUser && !isAuthPage), handleSocketKpiUpdate, handleSocketReconnect);
 
   // Chargement passif depuis PostgreSQL lors du changement d'onglet spécialiste ou de date (NE LANCE JAMAIS n8n)
   useEffect(() => {
@@ -358,32 +433,35 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
     fetchKpis(lowerAgent, false);
   }, [startDate, endDate, activeAgentId, currentUser?.username, currentUser?.client_id, activeConnection?.client_id, activeConnection?.connector_type, isConnectorConnected, passiveReloadToken]);
 
-  // Polling automatique si un calcul est en cours en tâche de fond pour l'agent actif
+  // Polling de secours (uniquement pendant qu'un calcul tourne en arrière-plan, ex. si WebSocket coupé ou backend redémarré)
   const currentAgentForPoll = (activeAgentId || 'VDATA').toLowerCase();
-  const isAgentInProgress = Boolean(kpisByAgent[currentAgentForPoll]?._inProgress);
-  const isAgentStored = Boolean(kpisByAgent[currentAgentForPoll]?._stored);
+  const isAgentInProgress = Boolean(kpisByAgent[currentAgentForPoll]?._inProgress || loadingByAgent[currentAgentForPoll]);
 
   useEffect(() => {
-    if (!isConnectorConnected || !isAgentInProgress || isAgentStored) return;
+    if (!isConnectorConnected || !isAgentInProgress) return;
 
     let pollCount = 0;
+    const MAX_POLLS = 150; // 150 * 5s = 12,5 min safety cap (aligned with backend lock TTL >= 720s)
     const pollTimer = setInterval(() => {
       pollCount++;
-      if (pollCount > 10) {
-        console.warn('[KPI CONTEXT] Max background polling reached for ' + currentAgentForPoll + '. Halting poll.');
+      if (pollCount > MAX_POLLS) {
+        console.warn('[KPI CONTEXT] Max fallback polling reached for ' + currentAgentForPoll + '. Halting poll.');
         clearInterval(pollTimer);
-        setKpisByAgent(prev => ({
-          ...prev,
-          [currentAgentForPoll]: { _stored: false, _inProgress: false }
-        }));
+        setLoadingByAgent(prev => ({ ...prev, [currentAgentForPoll]: false }));
+        setKpisByAgent(prev => {
+          const existing = prev[currentAgentForPoll];
+          return {
+            ...prev,
+            [currentAgentForPoll]: existing ? { ...existing, _inProgress: false } : { _stored: false, _inProgress: false }
+          };
+        });
         return;
       }
-      console.log('[KPI CONTEXT] Polling backend (' + pollCount + '/10) for ' + currentAgentForPoll + '...');
       fetchKpis(currentAgentForPoll, false);
-    }, 4000);
+    }, 5000);
 
     return () => clearInterval(pollTimer);
-  }, [currentAgentForPoll, isConnectorConnected, isAgentInProgress, isAgentStored]);
+  }, [currentAgentForPoll, isConnectorConnected, isAgentInProgress]);
 
   return (
     <KpiCacheContext.Provider

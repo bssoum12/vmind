@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useKpis } from "../../../shared/contexts/KpiCacheContext";
 import { SkeletonLoader } from "@/components/vmind/SkeletonLoader";
+import { resolveKpiCurrency } from "./kpiCurrency";
 
 interface ClientRevenue {
   rank: number;
@@ -26,6 +27,7 @@ export const VsellTopClientsCard: React.FC<VsellTopClientsCardProps> = ({ active
   // Read n8n context data
   const agentData = kpisByAgent["vsell"] || kpisByAgent["VSELL"] || {};
   const toolData = agentData.top_clients || {}; // bloc propre à la carte (skill vsell-kpis)
+  const currency = resolveKpiCurrency(agentData, toolData);
   const fmtDate = (d?: string) => { if (!d) return ""; const [y, m, j] = String(d).slice(0, 10).split("-"); return j ? `${j}/${m}/${y}` : String(d); };
   // Rang = position (liste déjà triée par CA décroissant par le skill)
   const clients: ClientRevenue[] = (toolData.ok && Array.isArray(toolData.data) ? toolData.data : [])
@@ -232,7 +234,7 @@ export const VsellTopClientsCard: React.FC<VsellTopClientsCardProps> = ({ active
               {/* Client Metric (CA Total & Count & Variation) */}
               <div style={{ display: "flex", flexDirection: "column", flexShrink: 0, alignItems: "flex-end" }}>
                 <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--white)", fontFamily: "var(--font-mono)" }}>
-                  {fmt(c.caTotal * animProgress)} <span style={{ fontSize: "8px", fontWeight: 500, color: "var(--muted)" }}>TND</span>
+                  {fmt(c.caTotal * animProgress)}{currency && <> <span style={{ fontSize: "8px", fontWeight: 500, color: "var(--muted)" }}>{currency}</span></>}
                 </span>
                 <div style={{ display: "flex", gap: "6px", alignItems: "center", marginTop: "1px" }}>
                   <span style={{ fontSize: "7.5px", color: "var(--muted)", fontFamily: "var(--font-mono)" }}>

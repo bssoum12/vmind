@@ -16,6 +16,7 @@ interface VfinMarginTooltipProps {
   margeCourant: number;
   caPrecedent: number;
   margePrecedent: number;
+  currency?: string;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
 }
@@ -32,6 +33,7 @@ export const VfinMarginTooltip: React.FC<VfinMarginTooltipProps> = ({
   margeCourant,
   caPrecedent,
   margePrecedent,
+  currency = "",
   onMouseEnter,
   onMouseLeave,
 }) => {
@@ -133,10 +135,11 @@ export const VfinMarginTooltip: React.FC<VfinMarginTooltipProps> = ({
   const arcStrokeDash = isNegative ? "376.99 0" : `${376.99 * displayPct} 502.65`;
 
   const formatAmount = (amount: number): string => {
-    return amount.toLocaleString('fr-TN', {
+    const formatted = amount.toLocaleString('fr-TN', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
-    }) + " TND";
+    });
+    return currency ? `${formatted} ${currency}` : formatted;
   };
 
   return createPortal(
@@ -412,7 +415,7 @@ export const VfinMarginTooltip: React.FC<VfinMarginTooltipProps> = ({
           >
             <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
               <div style={{ fontSize: "9px", fontWeight: 700, color: statusColor, letterSpacing: "0.5px" }}>
-                MARGE BRUTE (VALEUR TN)
+                MARGE BRUTE{currency ? ` (${currency})` : ""}
               </div>
               <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginTop: "4px" }}>
                 <div style={{ fontSize: "16px", fontWeight: 800, color: isNegative ? "var(--red)" : "#fff", fontFamily: "var(--font-body)" }}>
@@ -546,8 +549,8 @@ export const VfinMarginTooltip: React.FC<VfinMarginTooltipProps> = ({
 
         {/* Sub-label explaining source */}
         <div style={{ fontSize: "6.5px", color: "rgba(255,255,255,0.2)", marginTop: "12px", borderTop: "1px solid rgba(255,255,255,0.03)", paddingTop: "6px", display: "flex", justifyContent: "space-between" }}>
-          <span>SOURCE: dbo.vw_AI_KPI_Commercial</span>
-          <span>FILTRE: STATUT IN ('Validee', 'ClotureeGagnee')</span>
+          <span>DONNÉES COMMERCIALES VALIDÉES</span>
+          <span>PÉRIODE SÉLECTIONNÉE VS N-1</span>
         </div>
       </div>
     </motion.div>,

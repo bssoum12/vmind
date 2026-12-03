@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useKpis } from "../../../shared/contexts/KpiCacheContext";
 import { SkeletonLoader } from "@/components/vmind/SkeletonLoader";
+import { resolveKpiCurrency } from "./kpiCurrency";
 
 interface TrendDataPoint {
   annee: number;
@@ -24,6 +25,7 @@ export const VfinSixMonthChartCard: React.FC<VfinSixMonthChartCardProps> = ({ ac
   // Read current active data from Context
   const agentData = kpisByAgent["vfin"] || {};
   const toolData = agentData.evolution_ca || {}; // bloc propre à la carte (skill vfin-kpis)
+  const currency = resolveKpiCurrency(agentData, toolData);
 
   // Le skill renvoie deux séries mensuelles (CA et marge), un point par mois de la période : on les assemble mois par mois
   const serieCa: any[] = toolData.serie_ca || [];
@@ -205,10 +207,10 @@ export const VfinSixMonthChartCard: React.FC<VfinSixMonthChartCardProps> = ({ ac
                 <strong style={{ color: 'var(--white)' }}>{points[hoveredIndex].label}</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--muted)' }}>CA :</span> <strong style={{ color: themeColor }}>{points[hoveredIndex].ca.toLocaleString("fr-TN", { maximumFractionDigits: 0 })}</strong> TND
+                <span style={{ color: 'var(--muted)' }}>CA :</span> <strong style={{ color: themeColor }}>{points[hoveredIndex].ca.toLocaleString("fr-TN", { maximumFractionDigits: 0 })}</strong>{currency ? ` ${currency}` : ""}
               </div>
               <div>
-                <span style={{ color: 'var(--muted)' }}>Marge :</span> <strong style={{ color: '#ff7a00' }}>{points[hoveredIndex].marge.toLocaleString("fr-TN", { maximumFractionDigits: 0 })}</strong> TND
+                <span style={{ color: 'var(--muted)' }}>Marge :</span> <strong style={{ color: '#ff7a00' }}>{points[hoveredIndex].marge.toLocaleString("fr-TN", { maximumFractionDigits: 0 })}</strong>{currency ? ` ${currency}` : ""}
               </div>
             </div>
           )}

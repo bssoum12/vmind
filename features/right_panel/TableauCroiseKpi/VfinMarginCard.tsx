@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { VfinMarginTooltip } from "./VfinMarginTooltip";
 import { useKpis } from "../../../shared/contexts/KpiCacheContext";
 import { SkeletonLoader } from "@/components/vmind/SkeletonLoader";
+import { resolveKpiCurrency } from "./kpiCurrency";
 
 interface VfinMarginCardProps {
   activeAgentId?: string;
@@ -22,15 +23,17 @@ export const VfinMarginCard: React.FC<VfinMarginCardProps> = ({ activeAgentId })
   const agentData = kpisByAgent["vfin"] || {};
   const toolData = agentData.taux_marge || {}; // bloc propre à la carte (skill vfin-kpis)
 
-  const kpis = toolData.ok && toolData.kpis ? toolData.kpis : [];
+  const summary = toolData.ok && toolData.summary ? toolData.summary : null;
+  const toNumOrNull = (val: unknown): number | null => {
+    if (val === null || val === undefined || val === "") return null;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  };
 
-  const currentKpi = kpis.find((k: any) => k.label.toLowerCase().includes("courant"));
-  const prevKpi = kpis.find((k: any) => k.label.toLowerCase().includes("précédent"));
-  const varKpi = kpis.find((k: any) => k.label.toLowerCase().includes("variation"));
-
-  const tauxCourant = currentKpi ? currentKpi.value : null;
-  const tauxPrecedent = prevKpi ? prevKpi.value : null;
-  const ecartTaux = varKpi ? varKpi.value : null;
+  const tauxCourant = toNumOrNull(summary?.taux);
+  const tauxPrecedent = toNumOrNull(summary?.taux_n1);
+  const ecartTaux = toNumOrNull(summary?.variation);
+  const currency = resolveKpiCurrency(agentData, toolData);
 
   const detailsObj = toolData.data?.details || {};
   const caCourant = detailsObj.caCourant ?? 0;
@@ -146,6 +149,7 @@ export const VfinMarginCard: React.FC<VfinMarginCardProps> = ({ activeAgentId })
         margeCourant={margeCourant * animProgress}
         caPrecedent={caPrecedent * animProgress}
         margePrecedent={margePrecedent * animProgress}
+        currency={currency}
         onMouseEnter={handleTooltipMouseEnter}
         onMouseLeave={handleTooltipMouseLeave}
       />

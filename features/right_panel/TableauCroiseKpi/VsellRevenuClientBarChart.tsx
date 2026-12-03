@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useKpis } from "../../../shared/contexts/KpiCacheContext";
 import { SkeletonLoader } from "@/components/vmind/SkeletonLoader";
+import { resolveKpiCurrency } from "./kpiCurrency";
 
 interface ClientRevenue {
   rank: number;
@@ -24,6 +25,7 @@ export const VsellRevenuClientBarChart: React.FC<VsellRevenuClientBarChartProps>
   // Read n8n context data
   const agentData = kpisByAgent["vsell"] || kpisByAgent["VSELL"] || {};
   const toolData = agentData.ca_par_client || {}; // bloc propre à la carte (skill vsell-kpis)
+  const currency = resolveKpiCurrency(agentData, toolData);
   const fmtDate = (d?: string) => { if (!d) return ""; const [y, m, j] = String(d).slice(0, 10).split("-"); return j ? `${j}/${m}/${y}` : String(d); };
   // Rang = position ; montant formaté par la carte (le moteur ne fabrique pas de texte)
   const clients: ClientRevenue[] = (toolData.ok && Array.isArray(toolData.data) ? toolData.data : [])
@@ -163,7 +165,7 @@ export const VsellRevenuClientBarChart: React.FC<VsellRevenuClientBarChartProps>
                     {c.client}
                   </span>
                   <span style={{ color: themeColor, fontWeight: 700 }}>
-                    {c.caTotalFormatted} <span style={{ fontSize: "8px", color: "var(--muted)", fontWeight: 500 }}>TND</span>
+                    {c.caTotalFormatted}{currency && <> <span style={{ fontSize: "8px", color: "var(--muted)", fontWeight: 500 }}>{currency}</span></>}
                   </span>
                 </div>
                 {/* Bar line */}

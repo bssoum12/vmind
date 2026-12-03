@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useKpis } from "../../../shared/contexts/KpiCacheContext";
 import { SkeletonLoader } from "@/components/vmind/SkeletonLoader";
+import { resolveKpiCurrency } from "./kpiCurrency";
 
 interface InactiveClientItem {
   rank: number;
@@ -26,6 +27,7 @@ export const VsellInactiveClientsCard: React.FC<VsellInactiveClientsCardProps> =
   // Read n8n context data
   const agentData = kpisByAgent["vsell"] || kpisByAgent["VSELL"] || {};
   const toolData = agentData.clients_inactifs || {}; // bloc propre à la carte (skill vsell-kpis)
+  const currency = resolveKpiCurrency(agentData, toolData);
   const fmtDate = (d?: string) => { if (!d) return ""; const [y, m, j] = String(d).slice(0, 10).split("-"); return j ? `${j}/${m}/${y}` : String(d); };
   // Rang = position (5 plus gros CA historiques, triés par le skill) ; dernière opération au format JJ/MM/AAAA
   const clients: InactiveClientItem[] = (toolData.ok && Array.isArray(toolData.data) ? toolData.data : [])
@@ -223,7 +225,7 @@ export const VsellInactiveClientsCard: React.FC<VsellInactiveClientsCardProps> =
               {/* Client Metric (Dernière date active + CA historique) */}
               <div style={{ display: "flex", flexDirection: "column", flexShrink: 0, alignItems: "flex-end" }}>
                 <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--white)", fontFamily: "var(--font-mono)" }}>
-                  {fmt(c.caTotalHistorique)} <span style={{ fontSize: "8px", fontWeight: 500, color: "var(--muted)" }}>TND</span>
+                  {fmt(c.caTotalHistorique)}{currency && <> <span style={{ fontSize: "8px", fontWeight: 500, color: "var(--muted)" }}>{currency}</span></>}
                 </span>
                 <span style={{ fontSize: "7.5px", color: "var(--muted)", fontFamily: "var(--font-mono)", marginTop: "1px" }}>
                   Dernier : {c.lastOpDate}

@@ -31,15 +31,11 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
   const agentData = kpisByAgent["vfin"] || {};
   const toolData = agentData.impayes || {}; // bloc propre à la carte (skill vfin-kpis)
 
-  const kpis = toolData.ok && toolData.kpis ? toolData.kpis : [];
+  const summary = toolData.ok && toolData.summary ? toolData.summary : null;
   const intervals: UnpaidInterval[] = toolData.intervals || toolData.data?.intervals || [];
 
-  const totalKpi = kpis.find((k: any) => k.label.toLowerCase().includes("montant"));
-  const clientsKpi = kpis.find((k: any) => k.label.toLowerCase().includes("client"));
-
-  const totalImpayes = totalKpi ? totalKpi.value : 0;
-  const totalFormatted = totalKpi ? (totalKpi.display ?? Number(totalKpi.value || 0).toLocaleString("fr-TN", { minimumFractionDigits: 3, maximumFractionDigits: 3 })) : "0,00";
-  const nbClients = clientsKpi ? clientsKpi.value : 0;
+  const totalImpayes = Number(summary?.montant_total ?? 0) || 0;
+  const nbClients = Number(summary?.nb_clients ?? 0) || 0;
 
   const loading = loadingByAgent["vfin"] && !toolData.ok;
   const error = !loading && !toolData.ok && globalError ? globalError : "";

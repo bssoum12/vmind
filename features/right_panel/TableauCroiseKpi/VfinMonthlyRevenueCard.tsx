@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useKpis } from "../../../shared/contexts/KpiCacheContext";
 import { SkeletonLoader } from "@/components/vmind/SkeletonLoader";
+import { resolveKpiCurrency } from "./kpiCurrency";
 
 interface VfinMonthlyRevenueCardProps {
   activeAgentId?: string;
@@ -16,39 +17,37 @@ export const VfinMonthlyRevenueCard: React.FC<VfinMonthlyRevenueCardProps> = ({ 
   // Read current active data from Context
   const agentData = kpisByAgent["vfin"] || {};
   
-  // Bloc propre à la carte (skill vfin-kpis) : CA, marge, taux et comparaison N-1 dans la même liste « kpis »
+  // Bloc propre à la carte (skill vfin-kpis) : lecture directe des champs typés (sans parsing de libellés)
   const revToolData = agentData.ca_valide || {};
-  const compToolData = revToolData;
+  const summary = revToolData.ok && revToolData.summary ? revToolData.summary : null;
 
-  const revKpis = revToolData.ok && revToolData.kpis ? revToolData.kpis : [];
-  const compKpis = compToolData.ok && compToolData.kpis ? compToolData.kpis : [];
+  const toNumOrNull = (val: unknown): number | null => {
+    if (val === null || val === undefined || val === "") return null;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  };
 
-  const caKpi = revKpis.find((k: any) => k.label.includes("CA"));
-  const margeKpi = revKpis.find((k: any) => k.label.includes("Marge"));
-  const rateKpi = revKpis.find((k: any) => k.label.includes("Taux"));
+  const caTotal = toNumOrNull(summary?.ca);
+  const margeTotal = toNumOrNull(summary?.marge);
+  const tauxMarge = toNumOrNull(summary?.taux_marge);
 
-  const caTotal = caKpi ? caKpi.value : null;
-  const margeTotal = margeKpi ? margeKpi.value : null;
-  const tauxMarge = rateKpi ? rateKpi.value : null;
-
-  const prevCaKpi = compKpis.find((k: any) => k.label.includes("précédent"));
-  const evoKpi = compKpis.find((k: any) => k.label.includes("Évolution"));
-
-  // Fallback to compare_monthly_margin details if compare_monthly_revenue is missing
+  // Fallback to compare_monthly_margin details if summary.ca_n1 is missing
   const marginToolData = agentData.taux_marge || {};
   const marginDetails = marginToolData.data?.details || marginToolData.details || {};
 
-  let caPrecedent = prevCaKpi ? prevCaKpi.value : null;
-  let evolutionPct = evoKpi ? evoKpi.value : null;
+  let caPrecedent = toNumOrNull(summary?.ca_n1);
+  let evolutionPct = toNumOrNull(summary?.evolution_pct);
 
   if (caPrecedent === null && marginDetails.caPrecedent !== undefined) {
-    caPrecedent = marginDetails.caPrecedent;
-    if (caPrecedent > 0 && caTotal !== null) {
+    caPrecedent = toNumOrNull(marginDetails.caPrecedent);
+    if (caPrecedent !== null && caPrecedent > 0 && caTotal !== null) {
       evolutionPct = ((caTotal - caPrecedent) / caPrecedent) * 100;
     } else {
       evolutionPct = 0;
     }
   }
+
+  const currency = resolveKpiCurrency(agentData, revToolData);
 
   const loading = loadingByAgent["vfin"] && !revToolData.ok;
   const error = !loading && !revToolData.ok && globalError ? globalError : "";
@@ -134,7 +133,7 @@ export const VfinMonthlyRevenueCard: React.FC<VfinMonthlyRevenueCardProps> = ({ 
           alignItems: "center",
         }}
       >
-        <span>CA période (TND)</span>
+        <span>CA période{currency ? ` (${currency})` : ""}</span>
       </div>
 
       {loading ? (
@@ -193,7 +192,7 @@ export const VfinMonthlyRevenueCard: React.FC<VfinMonthlyRevenueCardProps> = ({ 
               }}
             >
               <span>{fmt((caTotal || 0) * animProgress)}</span>
-              <span style={{ fontSize: "12px", color: "var(--muted)", fontWeight: 500 }}>TND</span>
+              {currency && <span style={{ fontSize: "12px", color: "var(--muted)", fontWeight: 500 }}>{currency}</span>}
             </div>
 
             {/* Evolution vs prev month */}
@@ -211,7 +210,7 @@ export const VfinMonthlyRevenueCard: React.FC<VfinMonthlyRevenueCardProps> = ({ 
               >
                 <span>vs même période N-1 :</span>
                 <span style={{ color: "var(--white)", fontWeight: 600 }}>
-                  {fmt((caPrecedent || 0) * animProgress)} TND
+                  {fmt((caPrecedent || 0) * animProgress)}{currency ? ` ${currency}` : ""}
                 </span>
                 {(() => {
                   const isUp = evolutionPct >= 0;
@@ -243,7 +242,7 @@ export const VfinMonthlyRevenueCard: React.FC<VfinMonthlyRevenueCardProps> = ({ 
                 fontWeight: 600, 
                 marginTop: "2px" 
               }}>
-                {fmt((margeTotal || 0) * animProgress)} <span style={{ fontSize: "9px", color: "var(--muted)", fontWeight: 400 }}>TND</span>
+                {fmt((margeTotal || 0) * animProgress)}{currency && <> <span style={{ fontSize: "9px", color: "var(--muted)", fontWeight: 400 }}>{currency}</span></>}
               </div>
             </div>
             <div>

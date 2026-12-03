@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useKpis } from "../../../shared/contexts/KpiCacheContext";
 import { SkeletonLoader } from "@/components/vmind/SkeletonLoader";
+import { resolveKpiCurrency } from "./kpiCurrency";
 
 interface ClientRevenue {
   rank: number;
@@ -24,6 +25,7 @@ export const VfinTopClientsCard: React.FC<VfinTopClientsCardProps> = ({ activeAg
   // Read current active data from Context
   const agentData = kpisByAgent["vfin"] || {};
   const toolData = agentData.top_clients || {}; // bloc propre à la carte (skill vfin-kpis)
+  const currency = resolveKpiCurrency(agentData, toolData);
 
   // Rang = position dans la liste (déjà triée par CA décroissant par le skill)
   const clients: ClientRevenue[] = (Array.isArray(toolData.data) ? toolData.data : [])
@@ -216,7 +218,7 @@ export const VfinTopClientsCard: React.FC<VfinTopClientsCardProps> = ({ activeAg
               {/* Client Metric (CA Total & Count) */}
               <div style={{ display: "flex", flexDirection: "column", flexShrink: 0, alignItems: "flex-end" }}>
                 <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--white)", fontFamily: "var(--font-mono)" }}>
-                  {fmt(c.caTotal * animProgress)} <span style={{ fontSize: "8px", fontWeight: 500, color: "var(--muted)" }}>TND</span>
+                  {fmt(c.caTotal * animProgress)}{currency && <> <span style={{ fontSize: "8px", fontWeight: 500, color: "var(--muted)" }}>{currency}</span></>}
                 </span>
                 <span style={{ fontSize: "7.5px", color: "var(--muted)", fontFamily: "var(--font-mono)", marginTop: "1px" }}>
                   {Math.round(c.nbDossiers * animProgress)} dossier{Math.round(c.nbDossiers * animProgress) > 1 ? "s" : ""}

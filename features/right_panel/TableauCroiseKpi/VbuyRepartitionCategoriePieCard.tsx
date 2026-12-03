@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useKpis } from '@/shared/contexts/KpiCacheContext';
 import { PieChart as PieIcon, RefreshCw } from 'lucide-react';
 import { AnimatedNumber } from './AnimatedNumber';
+import { resolveKpiCurrency } from './kpiCurrency';
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
 
 interface VbuyRepartitionCategoriePieCardProps {
@@ -47,6 +48,7 @@ export const VbuyRepartitionCategoriePieCard: React.FC<VbuyRepartitionCategorieP
   const effectiveLoading = (loadingByAgent["vbuy"] || loadingByAgent["VBUY"]) && !n8nToolData;
   const error = !effectiveLoading && !n8nToolData && globalError ? globalError : "";
   const payload = n8nToolData?.data || n8nToolData || {};
+  const currency = resolveKpiCurrency(agentData, payload);
   const summary = payload?.summary || {
     total_depenses_tnd: 0,
     total_factures: 0,
@@ -269,7 +271,7 @@ export const VbuyRepartitionCategoriePieCard: React.FC<VbuyRepartitionCategorieP
               </div>
               <div style={{ fontSize: '16px', fontWeight: 900, color: hoveredCategory ? (CATEGORY_COLORS[hoveredCategory.name] || '#C4B5FD') : '#C4B5FD', fontFamily: 'monospace', lineHeight: 1.1 }}>
                 <AnimatedNumber value={hoveredCategory ? hoveredCategory.value : summary.total_depenses_tnd} formatter={formatNumberOnly} />
-                <span style={{ fontSize: '10px', color: '#DDD6FE', marginLeft: '4px', fontWeight: 700 }}>TND</span>
+                {currency && <span style={{ fontSize: '10px', color: '#DDD6FE', marginLeft: '4px', fontWeight: 700 }}>{currency}</span>}
               </div>
               <div style={{ fontSize: '9px', color: '#94A3B8' }}>
                 {hoveredCategory

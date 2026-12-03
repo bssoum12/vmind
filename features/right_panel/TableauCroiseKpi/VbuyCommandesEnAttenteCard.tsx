@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useKpis } from '@/shared/contexts/KpiCacheContext';
 import { RefreshCw, Building2, ChevronRight, ChevronDown, Info, ShoppingBag } from 'lucide-react';
 import { AnimatedNumber } from './AnimatedNumber';
+import { resolveKpiCurrency } from './kpiCurrency';
 
 interface VbuyCommandesEnAttenteCardProps {
   activeAgentId?: string;
@@ -30,6 +31,7 @@ export const VbuyCommandesEnAttenteCard: React.FC<VbuyCommandesEnAttenteCardProp
   const effectiveLoading = (loadingByAgent["vbuy"] || loadingByAgent["VBUY"]) && !n8nToolData;
   const error = !effectiveLoading && !n8nToolData && globalError ? globalError : "";
   const payload = n8nToolData?.data || n8nToolData || {};
+  const currency = resolveKpiCurrency(agentData, payload);
   const summary = payload?.summary || {
     nb_commandes_en_attente: 0,
     nb_fournisseurs_concernes: 0,
@@ -204,7 +206,7 @@ export const VbuyCommandesEnAttenteCard: React.FC<VbuyCommandesEnAttenteCardProp
 
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
                 <span style={{ fontSize: '9px', color: '#94A3B8', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                  Total (TND)
+                  Total{currency ? ` (${currency})` : ''}
                 </span>
                 <span style={{ fontSize: '13px', fontWeight: 800, color: '#F8FAFC', fontFamily: 'monospace', marginTop: '2px' }}>
                   <AnimatedNumber value={summary.total_montant_en_attente_tnd} formatter={formatNumberOnly} />
@@ -316,7 +318,7 @@ export const VbuyCommandesEnAttenteCard: React.FC<VbuyCommandesEnAttenteCardProp
           {topSuppliers.length > 0 && (
             <div>
               <div style={{ fontSize: '9px', fontWeight: 700, color: '#CBD5E1', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                Top Fournisseurs en Attente (TND)
+                Top Fournisseurs en Attente{currency ? ` (${currency})` : ''}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 {topSuppliers.slice(0, 5).map((sup: any, idx: number) => (
