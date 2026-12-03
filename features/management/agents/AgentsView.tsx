@@ -1643,7 +1643,7 @@ export function AgentsView({ onNavigate, onConfigure }: AgentsViewProps) {
                   updateBody.target_agent_ids = params.target_agent_ids;
                 }
 
-                await fetch(`${baseUrl}/api/sourcing-agent/update/${publicId}`, {
+                const updateRes = await fetch(`${baseUrl}/api/sourcing-agent/update/${publicId}`, {
                   method: "PUT",
                   headers: {
                     "Content-Type": "application/json"
@@ -1651,6 +1651,11 @@ export function AgentsView({ onNavigate, onConfigure }: AgentsViewProps) {
                   credentials: "include",
                   body: JSON.stringify(updateBody)
                 });
+
+                if (!updateRes.ok) {
+                  const updateErr = await updateRes.json().catch(() => ({}));
+                  throw new Error(updateErr.error || "Échec de la mise à jour de la planification.");
+                }
 
                 const startRes = await fetch(`${baseUrl}/api/sourcing-agent/start/${publicId}`, {
                   method: "POST",

@@ -9,6 +9,8 @@ import {
   Download,
   FileSpreadsheet,
   Loader2,
+  Plug,
+  RefreshCw,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -33,11 +35,15 @@ interface DataSourcePickerProps {
   onChange: (next: DataSourcePickerValue) => void;
   isErpConnected: boolean;
   erpLabel?: string | null;
+  /** Optional: callback when user clicks "Connecter mon ERP" (defaults to opening Connectors view) */
+  onConnectErp?: () => void;
   /** Optional: allow users to apply the date range detected inside their uploaded file in 1 click */
   onApplyDetectedPeriod?: (minDate: string, maxDate: string) => void;
   /** Optional: surface toast/error messages through parent */
   onError?: (message: string) => void;
   onSuccess?: (message: string) => void;
+  /** Optional: notify parent contextual guide (e.g. VMindGuide) of interaction */
+  onInteract?: (hintKey: 'data_source_erp' | 'data_source_no_erp' | 'data_source_file_ready' | 'data_source_demo_ready') => void;
 }
 
 function formatFrDate(iso?: string | null): string {
@@ -52,9 +58,11 @@ export const DataSourcePicker: React.FC<DataSourcePickerProps> = ({
   onChange,
   isErpConnected,
   erpLabel,
+  onConnectErp,
   onApplyDetectedPeriod,
   onError,
   onSuccess,
+  onInteract,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -62,6 +70,16 @@ export const DataSourcePicker: React.FC<DataSourcePickerProps> = ({
   const [loadingDemo, setLoadingDemo] = useState(false);
   const [downloadingTpl, setDownloadingTpl] = useState(false);
   const [localError, setLocalError] = useState<string>('');
+
+  const handleOpenConnectors = () => {
+    if (onConnectErp) {
+      onConnectErp();
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('switch-assistant-view', { detail: 'connectors' }));
+    }
+  };
 
   const handleFilesSelected = async (fileList: FileList | File[]) => {
     const files = Array.from(fileList || []);
@@ -71,6 +89,7 @@ export const DataSourcePicker: React.FC<DataSourcePickerProps> = ({
     try {
       const ds = await importAgentDatasetFiles(domain, files);
       onChange({ mode: 'file', dataset: ds });
+      onInteract?.('data_source_file_ready');
       onSuccess?.(`Fichier « ${ds.file_name} » importé (${ds.detected_meta.total_rows} lignes).`);
     } catch (err: any) {
       const msg = err?.message || "Impossible d'importer vos fichiers.";
@@ -88,6 +107,7 @@ export const DataSourcePicker: React.FC<DataSourcePickerProps> = ({
     try {
       const ds = await createAgentDemoDataset(domain);
       onChange({ mode: 'demo', dataset: ds });
+      onInteract?.('data_source_demo_ready');
       onSuccess?.('Données de démonstration chargées avec succès.');
     } catch (err: any) {
       const msg = err?.message || 'Impossible de charger les données de démonstration.';
@@ -115,94 +135,183 @@ export const DataSourcePicker: React.FC<DataSourcePickerProps> = ({
   const handleSelectMode = (nextMode: AgentDataSourceMode) => {
     setLocalError('');
     if (nextMode === 'erp') {
-      onChange({ mode: 'erp', dataset: value.dataset });
+      onChange({ mode: 'erp', dataset: null });
+      onInteract?.('data_source_erp');
       return;
     }
     if (nextMode === 'demo') {
       if (value.dataset && value.dataset.source_mode === 'demo') {
         onChange({ mode: 'demo', dataset: value.dataset });
+        onInteract?.('data_source_demo_ready');
       } else {
         onChange({ mode: 'demo', dataset: null });
         void handleLoadDemo();
       }
       return;
     }
-    onChange({
-      mode: 'file',
-      dataset: value.dataset && value.dataset.source_mode === 'file' ? value.dataset : null,
-    });
+    const existingFile = value.dataset && value.dataset.source_mode === 'file' ? value.dataset : null;
+    onChange({ mode: 'file', dataset: existingFile });
+    onInteract?.(existingFile ? 'data_source_file_ready' : 'data_source_no_erp');
   };
 
   const meta = value.dataset?.detected_meta;
   const minDate = meta?.detected_date_range?.min_date || null;
   const maxDate = meta?.detected_date_range?.max_date || null;
 
+  // ── Case 1: ERP connected & ERP mode active → Always use ERP automatically (no file prompt) ──
+  if (isErpConnected && value.mode === 'erp') {
+    return (
+      <div
+        onMouseEnter={() => onInteract?.('data_source_erp')}
+        style={{
+          padding: '14px 16px',
+          borderRadius: 12,
+          border: '1.5px solid rgba(0, 229, 200, 0.45)',
+          background: 'linear-gradient(135deg, rgba(0, 229, 200, 0.1) 0%, rgba(16, 185, 129, 0.06) 100%)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 12,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+          <span
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 10,
+              background: 'rgba(0, 229, 200, 0.14)',
+              border: '1px solid rgba(0, 229, 200, 0.35)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <Database size={18} color="#00E5C8" />
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ color: '#F8FAFC', fontWeight: 700, fontSize: 13.5 }}>
+              ERP connecté — {erpLabel || 'Votre ERP'}
+            </div>
+            <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 3, lineHeight: 1.45 }}>
+              Source automatique sélectionnée : accès direct à vos dossiers &amp; planification périodique activée.
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Case 2: No ERP connected (or editing a previously created file/demo agent) → Ask for File / Demo ──
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Mode selector cards */}
+      {/* Contextual banner: explains WHY file/demo is shown */}
+      {!isErpConnected ? (
+        <div
+          onMouseEnter={() => onInteract?.('data_source_no_erp')}
+          style={{
+            padding: '12px 14px',
+            borderRadius: 11,
+            background: 'rgba(245, 158, 11, 0.09)',
+            border: '1px solid rgba(245, 158, 11, 0.32)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9, color: '#FDE68A', fontSize: 12.5, lineHeight: 1.45, flex: '1 1 280px' }}>
+            <AlertCircle size={16} color="#FBBF24" style={{ flexShrink: 0 }} />
+            <span>
+              <strong>Aucun ERP connecté.</strong> Souhaitez-vous alimenter cet agent avec un{' '}
+              <strong style={{ color: '#FFFFFF' }}>fichier Excel / CSV</strong> ou tester avec nos données d&apos;exemple ?
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleOpenConnectors}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              borderRadius: 8,
+              border: '1px solid rgba(0, 229, 200, 0.38)',
+              background: 'rgba(0, 229, 200, 0.1)',
+              color: '#00E5C8',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <Plug size={13} />
+            Connecter mon ERP
+          </button>
+        </div>
+      ) : (
+        <div
+          style={{
+            padding: '12px 14px',
+            borderRadius: 11,
+            background: 'rgba(0, 229, 200, 0.08)',
+            border: '1px solid rgba(0, 229, 200, 0.3)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9, color: '#CBD5E1', fontSize: 12.5, lineHeight: 1.45 }}>
+            <Database size={16} color="#00E5C8" style={{ flexShrink: 0 }} />
+            <span>
+              Cet agent fonctionne actuellement sur fichier, mais votre ERP{' '}
+              <strong style={{ color: '#FFFFFF' }}>{erpLabel || 'connecté'}</strong> est désormais disponible.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleSelectMode('erp')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              borderRadius: 8,
+              border: '1px solid rgba(0, 229, 200, 0.45)',
+              background: 'rgba(0, 229, 200, 0.16)',
+              color: '#00E5C8',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <RefreshCw size={12} />
+            Passer sur mon ERP connecté
+          </button>
+        </div>
+      )}
+
+      {/* 2-Card selector: Fichier Excel / CSV vs Données d'exemple */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
           gap: 10,
         }}
       >
-        {/* 1. ERP connecté */}
-        <button
-          type="button"
-          onClick={() => handleSelectMode('erp')}
-          style={{
-            textAlign: 'left',
-            padding: '12px 14px',
-            borderRadius: 12,
-            border:
-              value.mode === 'erp'
-                ? '1.5px solid #00E5C8'
-                : '1px solid rgba(148, 163, 184, 0.22)',
-            background:
-              value.mode === 'erp'
-                ? 'rgba(0, 229, 200, 0.11)'
-                : 'rgba(15, 23, 42, 0.5)',
-            cursor: 'pointer',
-            transition: 'all 0.18s ease',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 5,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: '#F1F5F9', fontWeight: 700, fontSize: 13 }}>
-              <Database size={15} color={value.mode === 'erp' ? '#00E5C8' : '#94A3B8'} />
-              ERP connecté
-            </span>
-            <span
-              style={{
-                fontSize: 10,
-                fontWeight: 700,
-                padding: '2px 7px',
-                borderRadius: 999,
-                background: isErpConnected ? 'rgba(16, 185, 129, 0.16)' : 'rgba(245, 158, 11, 0.14)',
-                color: isErpConnected ? '#34D399' : '#FBBF24',
-                border: isErpConnected
-                  ? '1px solid rgba(16, 185, 129, 0.35)'
-                  : '1px solid rgba(245, 158, 11, 0.35)',
-              }}
-            >
-              {isErpConnected ? (erpLabel || 'Connecté') : 'Non connecté'}
-            </span>
-          </div>
-          <span style={{ fontSize: 11.5, color: '#94A3B8', lineHeight: 1.4 }}>
-            Données en direct & planification automatique
-          </span>
-        </button>
-
-        {/* 2. Fichier Excel / CSV */}
+        {/* 1. Fichier Excel / CSV */}
         <button
           type="button"
           onClick={() => handleSelectMode('file')}
           style={{
             textAlign: 'left',
-            padding: '12px 14px',
+            padding: '13px 15px',
             borderRadius: 12,
             border:
               value.mode === 'file'
@@ -222,7 +331,7 @@ export const DataSourcePicker: React.FC<DataSourcePickerProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: '#F1F5F9', fontWeight: 700, fontSize: 13 }}>
               <FileSpreadsheet size={15} color={value.mode === 'file' ? '#00E5C8' : '#94A3B8'} />
-              Fichier Excel / CSV
+              Importer un fichier Excel / CSV
             </span>
             <span
               style={{
@@ -239,17 +348,17 @@ export const DataSourcePicker: React.FC<DataSourcePickerProps> = ({
             </span>
           </div>
           <span style={{ fontSize: 11.5, color: '#94A3B8', lineHeight: 1.4 }}>
-            Modèle fourni ou vos propres tableaux (.xlsx / .csv)
+            Utilisez notre modèle prêt à remplir ou vos propres exports (.xlsx / .csv)
           </span>
         </button>
 
-        {/* 3. Mode Démo */}
+        {/* 2. Mode Démo */}
         <button
           type="button"
           onClick={() => handleSelectMode('demo')}
           style={{
             textAlign: 'left',
-            padding: '12px 14px',
+            padding: '13px 15px',
             borderRadius: 12,
             border:
               value.mode === 'demo'
@@ -286,52 +395,10 @@ export const DataSourcePicker: React.FC<DataSourcePickerProps> = ({
             </span>
           </div>
           <span style={{ fontSize: 11.5, color: '#94A3B8', lineHeight: 1.4 }}>
-            Tester l&apos;agent immédiatement sans aucun fichier
+            Tester l&apos;agent immédiatement sans préparer de fichier
           </span>
         </button>
       </div>
-
-      {/* Mode ERP disconnected gentle hint */}
-      {value.mode === 'erp' && !isErpConnected && (
-        <div
-          style={{
-            padding: '12px 14px',
-            borderRadius: 10,
-            background: 'rgba(245, 158, 11, 0.09)',
-            border: '1px solid rgba(245, 158, 11, 0.3)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 9, color: '#FDE68A', fontSize: 12.5 }}>
-            <AlertCircle size={16} color="#FBBF24" style={{ flexShrink: 0 }} />
-            <span>
-              Aucun ERP n&apos;est connecté actuellement. Connectez votre ERP ou basculez sur{' '}
-              <strong>Fichier Excel / CSV</strong> pour continuer tout de suite.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => handleSelectMode('file')}
-            style={{
-              padding: '6px 12px',
-              borderRadius: 8,
-              border: '1px solid rgba(0, 229, 200, 0.4)',
-              background: 'rgba(0, 229, 200, 0.12)',
-              color: '#00E5C8',
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Utiliser un fichier Excel
-          </button>
-        </div>
-      )}
 
       {/* Mode File upload zone */}
       {value.mode === 'file' && (

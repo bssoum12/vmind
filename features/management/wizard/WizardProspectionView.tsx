@@ -332,6 +332,8 @@ export const WizardProspectionView: React.FC<WizardViewProps> = ({ templateId, o
         default_cc: string;
         delai_envois: number;
         email_recap: string;
+        max_emails_per_lead: number;
+        min_days_between_emails: number;
       };
     };
     trigger_rules: TriggerRule[];
@@ -369,7 +371,9 @@ export const WizardProspectionView: React.FC<WizardViewProps> = ({ templateId, o
             signature_email: initialSignature,
             default_cc: cfg.default_cc || '',
             delai_envois: cfg.delai_envois ?? 30,
-            email_recap: cfg.email_recap || ''
+            email_recap: cfg.email_recap || '',
+            max_emails_per_lead: cfg.max_emails_per_lead ?? 3,
+            min_days_between_emails: cfg.min_days_between_emails ?? 4
           }
         },
         trigger_rules: agentToEdit.trigger_rules && agentToEdit.trigger_rules.length > 0
@@ -417,7 +421,9 @@ export const WizardProspectionView: React.FC<WizardViewProps> = ({ templateId, o
           signature_email: '',
           default_cc: '',
           delai_envois: 30,
-          email_recap: ''
+          email_recap: '',
+          max_emails_per_lead: 3,
+          min_days_between_emails: 4
         }
       },
       trigger_rules: [
@@ -1724,6 +1730,44 @@ export const WizardProspectionView: React.FC<WizardViewProps> = ({ templateId, o
                     />
                   </div>
                 </div>
+
+                <div className="form-row" style={{ marginTop: '10px' }}>
+                  <div className="form-group">
+                    <label className="form-label">Nombre maximum d&apos;emails par prospect</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10}
+                      className="form-input"
+                      value={formData.prospection_config.campaign.max_emails_per_lead}
+                      onFocus={() => setFocusedField('email_limits')}
+                      onBlur={() => setFocusedField(null)}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        updateCampaign('max_emails_per_lead', Number.isFinite(n) ? Math.min(10, Math.max(1, n)) : 3);
+                      }}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Délai minimum entre deux emails (jours)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={60}
+                      className="form-input"
+                      value={formData.prospection_config.campaign.min_days_between_emails}
+                      onFocus={() => setFocusedField('email_limits')}
+                      onBlur={() => setFocusedField(null)}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        updateCampaign('min_days_between_emails', Number.isFinite(n) ? Math.min(60, Math.max(0, n)) : 4);
+                      }}
+                    />
+                  </div>
+                </div>
+                <small style={{ display: 'block', marginTop: '6px', opacity: 0.7 }}>
+                  Au-delà, le prospect n&apos;est plus relancé automatiquement.
+                </small>
 
                 <div className="form-group" style={{ marginTop: '10px' }}>
                   <label className="form-label">Email de récapitulatif quotidien <span className="req">*</span></label>
