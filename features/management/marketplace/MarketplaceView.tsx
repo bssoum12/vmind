@@ -103,8 +103,8 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({ onDeploy, onNa
 
   const handleDeployTarget = (templateId: string) => {
     const targetAgent = AGENT_TEMPLATES.find(t => t.id === templateId);
-    const requiresErp = templateId === 'recouvrement' || templateId === 'recovery' ||
-      (targetAgent?.connections && targetAgent.connections.some(c => ['tralis', 'sage', 'odoo', 'erp'].includes(c.toLowerCase())));
+    const requiresErp = targetAgent?.requiresErp ?? (templateId === 'recouvrement' || templateId === 'recovery' ||
+      Boolean(targetAgent?.connections && targetAgent.connections.some(c => ['tralis', 'sage', 'odoo', 'erp'].includes(c.toLowerCase()))));
 
     if (requiresErp && (!activeConnection || activeConnection.status !== 'connected')) {
       setBlockedAgentName(targetAgent?.name || 'Agent de Recouvrement');
@@ -338,6 +338,11 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({ onDeploy, onNa
                       </div>
                     </div>
                     <div className="atcard-desc">{agent.description}</div>
+                    {agent.highlights && agent.highlights.length > 0 && (
+                      <ul style={{ listStyle: 'none', margin: '-6px 0 16px', padding: 0, display: 'grid', gap: '5px', fontSize: '12.5px', color: '#C5D2DF' }}>
+                        {agent.highlights.map((h) => (<li key={h}><span style={{ color: '#00E5C8' }}>✓ </span>{h}</li>))}
+                      </ul>
+                    )}
                     <div className="atcard-meta">
                       <span className="atcard-cat">{agent.category}</span>
                       <span className="atcard-deployments">
@@ -447,6 +452,11 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({ onDeploy, onNa
                       </div>
                     </div>
                     <div className="atcard-desc">{agent.description}</div>
+                    {agent.highlights && agent.highlights.length > 0 && (
+                      <ul style={{ listStyle: 'none', margin: '-6px 0 16px', padding: 0, display: 'grid', gap: '5px', fontSize: '12.5px', color: '#C5D2DF' }}>
+                        {agent.highlights.map((h) => (<li key={h}><span style={{ color: '#00E5C8' }}>✓ </span>{h}</li>))}
+                      </ul>
+                    )}
                     <div className="atcard-meta">
                       <span className="atcard-cat">{agent.category}</span>
                       <span className="atcard-deployments">
