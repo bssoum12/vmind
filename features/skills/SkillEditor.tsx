@@ -18,6 +18,7 @@ import {
 import {
   SkillCategory,
   SkillKind,
+  SkillKpiAgent,
   SkillScope,
   SkillDetail,
   SkillVersionItem,
@@ -91,6 +92,15 @@ const CATEGORIES: Array<{ value: SkillCategory; label: string }> = [
   { value: 'logistique', label: 'Logistique & Transport' },
   { value: 'productivite', label: 'Productivité & Style' },
   { value: 'autre', label: 'Autre' },
+];
+
+const KPI_AGENT_OPTIONS: Array<{ value: SkillKpiAgent; label: string }> = [
+  { value: 'VDATA', label: 'VDATA — Données & Analytics' },
+  { value: 'VFIN', label: 'VFIN — Finance & Comptabilité' },
+  { value: 'VSELL', label: 'VSELL — Commercial' },
+  { value: 'VBUY', label: 'VBUY — Achats & Fournisseurs' },
+  { value: 'VMOVE', label: 'VMOVE — Logistique & Livraisons' },
+  { value: 'VSTOCK', label: 'VSTOCK — Stocks & Inventaire' },
 ];
 
 // Counter suffix "/max" once the backend limits are loaded
@@ -168,6 +178,8 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<SkillCategory>('productivite');
   const [kind, setKind] = useState<SkillKind>('style');
+  const [isKpiPanelSkill, setIsKpiPanelSkill] = useState(false);
+  const [kpiAgent, setKpiAgent] = useState<SkillKpiAgent>('VDATA');
   const [scope, setScope] = useState<SkillScope>('USER');
   const [erpTypes, setErpTypes] = useState<string[]>([]);
   const [tenantKey, setTenantKey] = useState<string>(activeClientId || 'DEMO');
@@ -326,6 +338,8 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
       setTitle(initialSkill.title);
       setCategory(initialSkill.category || 'productivite');
       setKind(!isAdmin ? 'style' : initialSkill.kind || 'style');
+      setIsKpiPanelSkill(Boolean(initialSkill.kpi_agent));
+      setKpiAgent((initialSkill.kpi_agent as SkillKpiAgent) || 'VDATA');
 
       if (mode === 'customize') {
         // Copy-on-Write defaults to USER for regular users, or USER/TENANT for admins
@@ -359,6 +373,8 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
       setTitle('');
       setCategory('productivite');
       setKind('style');
+      setIsKpiPanelSkill(false);
+      setKpiAgent('VDATA');
       setScope('USER');
       setErpTypes([]);
       setTenantKey(activeClientId || 'DEMO');
@@ -441,6 +457,7 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
     description: effectiveDescription.trim(),
     category,
     kind: !isAdmin ? ('style' as SkillKind) : kind,
+    kpi_agent: isKpiPanelSkill ? kpiAgent : null,
     scope: !isAdmin ? ('USER' as SkillScope) : scope,
     erp_types: erpTypes,
     tenant_key: scope === 'TENANT' ? tenantKey.trim().toUpperCase() : null,
@@ -1236,6 +1253,72 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
                         Spécifique ERP
                       </option>
                       <option value="GLOBAL">Plateforme Globale (Tous les utilisateurs)</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {/* Indicateur du panneau Assistant (Option 2 — Milestone 2.2) */}
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  background: isKpiPanelSkill ? 'rgba(0, 229, 200, 0.06)' : 'rgba(255, 255, 255, 0.02)',
+                  border: isKpiPanelSkill ? '1px solid rgba(0, 229, 200, 0.3)' : '1px solid rgba(255, 255, 255, 0.08)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: '12px', fontWeight: 600, color: '#fff' }}>
+                      Indicateur du panneau Assistant
+                    </div>
+                    <div style={{ fontSize: '11px', color: 'rgba(255,255,255,0.6)', marginTop: '2px' }}>
+                      Afficher le résultat de cette compétence sous forme de carte dans le panneau KPI de l&apos;Assistant.
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={isKpiPanelSkill}
+                    onChange={(e) => setIsKpiPanelSkill(e.target.checked)}
+                    style={{ width: '16px', height: '16px', accentColor: '#00E5C8', cursor: 'pointer', flexShrink: 0 }}
+                  />
+                </label>
+
+                {isKpiPanelSkill && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                    <label style={{ fontSize: '11px', fontWeight: 600, color: '#00E5C8' }}>
+                      Spécialiste cible :
+                    </label>
+                    <select
+                      value={kpiAgent}
+                      onChange={(e) => setKpiAgent(e.target.value as SkillKpiAgent)}
+                      style={{
+                        flex: 1,
+                        minWidth: '220px',
+                        padding: '8px 10px',
+                        borderRadius: '8px',
+                        background: '#111c30',
+                        border: '1px solid rgba(0, 229, 200, 0.3)',
+                        color: '#fff',
+                        fontSize: '12px',
+                      }}
+                    >
+                      {KPI_AGENT_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 )}

@@ -34,6 +34,8 @@ import { VmoveBlNonFacturesCard } from './TableauCroiseKpi/VmoveBlNonFacturesCar
 import { VmoveActiveFlowsMapCard } from './TableauCroiseKpi/VmoveActiveFlowsMapCard';
 import { KpiCacheProvider, useKpis } from '../../shared/contexts/KpiCacheContext';
 import { KpiEmptyState } from './KpiEmptyState';
+import { DynamicKpiCard, DynamicKpiCardData } from './DynamicKpiCard';
+import { resolveKpiCurrency } from './TableauCroiseKpi/kpiCurrency';
 
 /**
  * Visibilité des cartes KPI (02/11/2026).
@@ -110,14 +112,21 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
     }
   }, [lastUpdatedIso]);
 
+  const customCards: DynamicKpiCardData[] = React.useMemo(() => {
+    const raw = agentData?._custom_cards;
+    return Array.isArray(raw) ? raw.filter((c: any) => c && typeof c === 'object' && c.ok !== false) : [];
+  }, [agentData]);
+  const activeCurrency = resolveKpiCurrency(agentData);
+
   const hasKpiData = React.useMemo(() => {
     if (!agentData) return false;
+    if (customCards.length > 0) return true;
     if (agentData._stored === false && !agentData.data && !agentData.kpis && !agentData.get_score_global_vdata_kpi) {
       return false;
     }
     const meaningfulKeys = Object.keys(agentData).filter(k => !k.startsWith('_'));
     return meaningfulKeys.length > 0;
-  }, [agentData]);
+  }, [agentData, customCards]);
 
   const showEmptyState = !hasKpiData;
 
@@ -222,7 +231,7 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
                           : 'INDICATEURS CLÉS'}
             </span>
           </div>
-          {isErpConnected && !isVstock && (
+          {isErpConnected && (!isVstock || hasKpiData) && (
             <button
               onClick={() => {
                 const agentKey = (activeAgentId || 'vdata').toLowerCase();
@@ -303,7 +312,7 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
         )}
 
         {/* Indication discrète sur une ligne si les données en base correspondent à une autre période */}
-        {isErpConnected && !isVstock && hasKpiData && agentData?._periodMismatch && !agentData?._isDegraded && (
+        {isErpConnected && (!isVstock || hasKpiData) && hasKpiData && agentData?._periodMismatch && !agentData?._isDegraded && (
           <div role="status" style={{
             fontSize: '10.5px',
             color: '#FBBF24',
@@ -384,8 +393,8 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
             </div>
         ) : (
           <>
-            {/* Global Date Picker (VDATA, VBUY, VMOVE, VFIN, VSELL) */}
-            {(activeAgentId === 'VDATA' || activeAgentId === 'VBUY' || activeAgentId === 'VMOVE' || activeAgentId === 'VFIN' || activeAgentId === 'VSELL') && (
+            {/* Global Date Picker (VDATA, VBUY, VMOVE, VFIN, VSELL, + VSTOCK si indicateurs actifs) */}
+            {(activeAgentId === 'VDATA' || activeAgentId === 'VBUY' || activeAgentId === 'VMOVE' || activeAgentId === 'VFIN' || activeAgentId === 'VSELL' || (activeAgentId === 'VSTOCK' && hasKpiData)) && (
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '16px' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
                   <label style={{ fontSize: '9px', color: 'var(--muted)', fontFamily: 'var(--font-mono)', textTransform: 'uppercase', marginBottom: '4px' }}>Début</label>
@@ -503,7 +512,7 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
             )}
 
             {/* Affichage de l'état En attente si aucune donnée n'est stockée en base */}
-            {isVstock ? (
+            {isVstock && !hasKpiData && !isLoading && !isInProgress ? (
               <div style={{
                 padding: '24px 16px',
                 backgroundColor: 'rgba(6, 17, 31, 0.55)',
@@ -512,12 +521,33 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
                 textAlign: 'center',
                 color: 'var(--muted)',
                 fontSize: '12px',
-                lineHeight: 1.5
+                lineHeight: 1.5,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '10px'
               }}>
-                <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--white)', marginBottom: '6px' }}>
+                <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--white)' }}>
                   Stocks &amp; Inventaire
                 </div>
-                Les indicateurs de ce domaine seront bientôt disponibles.
+                <div>
+                  Les indicateurs standards de ce domaine seront bientôt disponibles. Si vous avez activé une compétence KPI pour Stocks, lancez son calcul ci-dessous.
+                </div>
+                <button
+                  onClick={() => fetchKpis('vstock', true)}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '6px',
+                    background: agentBgColor,
+                    border: `1px solid ${agentColor}55`,
+                    color: agentColor,
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Actualiser les indicateurs personnalisés
+                </button>
               </div>
             ) : showEmptyState ? (
               <KpiEmptyState 
@@ -582,6 +612,16 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
                 {KPI_CARD_VISIBILITY.VDATA_TABLEAU_CROISE && <MultiIndicatorsCard activeAgentId={activeAgentId} />}
                 {KPI_CARD_VISIBILITY.VDATA_DERNIER_RAPPORT && <LatestReportCard activeAgentId={activeAgentId} />}
                 {KPI_CARD_VISIBILITY.VDATA_ALERTES && <AlertsCard activeAgentId={activeAgentId} />}
+
+                {/* Cartes KPI personnalisées (additives, sous les cartes natives du spécialiste) */}
+                {customCards.map((card) => (
+                  <DynamicKpiCard
+                    key={card.id}
+                    card={card}
+                    accentColor={agentColor}
+                    currency={activeCurrency}
+                  />
+                ))}
               </>
             )}
           </>

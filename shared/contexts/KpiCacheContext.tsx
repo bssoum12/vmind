@@ -424,7 +424,7 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
 
     const currentAgent = activeAgentId || 'VDATA';
     const lowerAgent = currentAgent.toLowerCase();
-    if (lowerAgent !== 'vdata' && lowerAgent !== 'vfin' && lowerAgent !== 'vsell' && lowerAgent !== 'vbuy' && lowerAgent !== 'vmove') return;
+    if (lowerAgent !== 'vdata' && lowerAgent !== 'vfin' && lowerAgent !== 'vsell' && lowerAgent !== 'vbuy' && lowerAgent !== 'vmove' && lowerAgent !== 'vstock') return;
 
     // Interrogation de la base PostgreSQL en mode passif (force = false)
     const fetchKey = `${lowerAgent}_${startDate}_${endDate}_${activeConnection?.connector_type || 'tralis'}_${activeConnection?.client_id || currentUser?.client_id || 'LOCAL'}`;

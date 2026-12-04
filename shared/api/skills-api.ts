@@ -1,5 +1,6 @@
 export type SkillScope = 'GLOBAL' | 'ERP' | 'TENANT' | 'USER';
 export type SkillKind = 'style' | 'method';
+export type SkillKpiAgent = 'VDATA' | 'VFIN' | 'VSELL' | 'VBUY' | 'VMOVE' | 'VSTOCK';
 export type SkillCategory =
   | 'finance'
   | 'commercial'
@@ -16,6 +17,7 @@ export interface InstalledSkillItem {
   description: string;
   category: SkillCategory;
   kind: SkillKind;
+  kpi_agent?: SkillKpiAgent | null;
   scope: SkillScope;
   erp_type: string | null;
   erp_types?: string[];
@@ -76,6 +78,7 @@ export interface SkillWritePayload {
   description: string;
   category: SkillCategory;
   kind: SkillKind;
+  kpi_agent?: SkillKpiAgent | null;
   scope: SkillScope;
   erp_types?: string[];
   tenant_key?: string | null;
