@@ -16,6 +16,8 @@ export interface DynamicKpiCardData {
   details_columns?: Array<{ key: string; label: string; format?: string }>;
   has_more?: boolean;
   ok?: boolean;
+  unavailable?: boolean;
+  unavailable_reason?: string;
   skill_slug?: string;
 }
 
@@ -61,12 +63,48 @@ export const DynamicKpiCard: React.FC<DynamicKpiCardProps> = ({
       return card.details_columns;
     }
     if (details.length > 0 && typeof details[0] === "object" && details[0] !== null) {
-      return Object.keys(details[0])
-        .slice(0, 6)
-        .map((k) => ({ key: k, label: k.replace(/_/g, " ") }));
+      const unitLabel = card.unit
+        ? card.unit.charAt(0).toUpperCase() + card.unit.slice(1)
+        : (card.currency ? "Montant" : "Valeur");
+      const FR_LABELS: Record<string, string> = {
+        mois: "Mois",
+        periode: "Période",
+        month: "Mois",
+        label: "Libellé",
+        client: "Client",
+        statut: "Statut",
+        statut_dossier: "Statut",
+        transporteur: "Transporteur",
+        fournisseur: "Fournisseur",
+        categorie: "Catégorie",
+        nb: unitLabel,
+        count: unitLabel,
+        total: card.unit ? unitLabel : "Total",
+        value: unitLabel,
+        valeur: unitLabel,
+        montant: "Montant",
+      };
+      const keys = Object.keys(details[0]).slice(0, 6);
+      // K14: Label / string columns first, numeric value columns after
+      const sortedKeys = [...keys].sort((a, b) => {
+        const aNum = typeof details[0][a] === "number" ? 1 : 0;
+        const bNum = typeof details[0][b] === "number" ? 1 : 0;
+        return aNum - bNum;
+      });
+      return sortedKeys.map((k) => {
+        const lower = k.toLowerCase();
+        const mapped = FR_LABELS[lower] || (k.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()));
+        return {
+          key: k,
+          label: mapped,
+          ...(typeof details[0][k] === "number" && card.currency ? { format: "currency" } : {}),
+        };
+      });
     }
     return [];
-  }, [card.details_columns, details]);
+  }, [card.details_columns, card.unit, card.currency, details]);
+
+  const isUnavailable = Boolean(card.unavailable || card.ok === false);
 
   const renderMetric = () => {
     const val = card.data?.value ?? 0;
@@ -454,7 +492,7 @@ export const DynamicKpiCard: React.FC<DynamicKpiCardProps> = ({
             >
               Perso
             </span>
-            {details.length > 0 && (
+            {!isUnavailable && details.length > 0 && (
               <button
                 type="button"
                 onClick={() => {
@@ -482,13 +520,32 @@ export const DynamicKpiCard: React.FC<DynamicKpiCardProps> = ({
           </div>
         </div>
 
-        {/* Body by layout */}
-        {card.layout === "metric" && renderMetric()}
-        {card.layout === "kpi_grid" && renderKpiGrid()}
-        {card.layout === "bar_list" && renderBarList()}
-        {card.layout === "trend_line" && renderTrendLine()}
+        {/* Body by layout (or clean unavailable notice for K9 / K12) */}
+        {isUnavailable ? (
+          <div
+            role="status"
+            style={{
+              fontSize: "11px",
+              lineHeight: 1.45,
+              color: "#FDBA74",
+              background: "rgba(249, 115, 22, 0.08)",
+              border: "1px solid rgba(249, 115, 22, 0.28)",
+              borderRadius: "6px",
+              padding: "8px 10px",
+            }}
+          >
+            {card.unavailable_reason || "Indicateur momentanément indisponible."}
+          </div>
+        ) : (
+          <>
+            {card.layout === "metric" && renderMetric()}
+            {card.layout === "kpi_grid" && renderKpiGrid()}
+            {card.layout === "bar_list" && renderBarList()}
+            {card.layout === "trend_line" && renderTrendLine()}
+          </>
+        )}
 
-        {card.has_more && (
+        {!isUnavailable && card.has_more && (
           <div
             style={{
               marginTop: "10px",

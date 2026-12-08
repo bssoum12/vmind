@@ -1,6 +1,7 @@
 "use client";
 
 import React from 'react';
+import { RefreshCw } from 'lucide-react';
 import { MiniKpi } from '../../components/ui/MiniKpi';
 import { AGENTS } from '../../shared/constants/data';
 import { LogEntry } from '../../shared/types';
@@ -112,9 +113,14 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
     }
   }, [lastUpdatedIso]);
 
+  const isInvalidPeriod = Boolean(startDate && endDate && startDate > endDate);
+
   const customCards: DynamicKpiCardData[] = React.useMemo(() => {
     const raw = agentData?._custom_cards;
-    return Array.isArray(raw) ? raw.filter((c: any) => c && typeof c === 'object' && c.ok !== false) : [];
+    // K9 / K12: Keep unavailable custom cards so DynamicKpiCard renders « Indicateur momentanément indisponible »
+    return Array.isArray(raw)
+      ? raw.filter((c: any) => c && typeof c === 'object' && (c.ok !== false || c.unavailable === true))
+      : [];
   }, [agentData]);
   const activeCurrency = resolveKpiCurrency(agentData);
 
@@ -234,17 +240,19 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
           {isErpConnected && (!isVstock || hasKpiData) && (
             <button
               onClick={() => {
+                if (isInvalidPeriod) return;
                 const agentKey = (activeAgentId || 'vdata').toLowerCase();
                 fetchKpis(agentKey, true);
               }}
-              disabled={loadingByAgent[(activeAgentId || 'vdata').toLowerCase()]}
-              title="Actualiser les indicateurs en direct depuis l'ERP"
+              disabled={isLoading || isInProgress || isInvalidPeriod}
+              title={isInvalidPeriod ? "La date de début doit précéder la date de fin." : "Actualiser les indicateurs en direct depuis l'ERP"}
               style={{
-                background: loadingByAgent[(activeAgentId || 'vdata').toLowerCase()] ? `${agentColor}0A` : agentBgColor,
+                background: (isLoading || isInProgress || isInvalidPeriod) ? `${agentColor}0A` : agentBgColor,
                 border: `1px solid ${agentColor}55`,
                 borderRadius: '6px',
                 color: agentColor,
-                cursor: loadingByAgent[(activeAgentId || 'vdata').toLowerCase()] ? 'not-allowed' : 'pointer',
+                opacity: isInvalidPeriod ? 0.45 : 1,
+                cursor: (isLoading || isInProgress || isInvalidPeriod) ? 'not-allowed' : 'pointer',
                 padding: '5px 10px',
                 fontSize: '11px',
                 fontWeight: 600,
@@ -256,17 +264,19 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
                 flexShrink: 0,
                 boxShadow: `0 2px 8px ${agentColor}20`
               }}
-              onMouseOver={(e) => !loadingByAgent[(activeAgentId || 'vdata').toLowerCase()] && (e.currentTarget.style.background = `${agentColor}35`)}
-              onMouseOut={(e) => !loadingByAgent[(activeAgentId || 'vdata').toLowerCase()] && (e.currentTarget.style.background = agentBgColor)}
+              onMouseOver={(e) => !(isLoading || isInProgress || isInvalidPeriod) && (e.currentTarget.style.background = `${agentColor}35`)}
+              onMouseOut={(e) => !(isLoading || isInProgress || isInvalidPeriod) && (e.currentTarget.style.background = agentBgColor)}
             >
-              <span style={{ 
-                display: 'inline-block', 
-                fontSize: '12px',
-                animation: loadingByAgent[(activeAgentId || 'vdata').toLowerCase()] ? 'spin 1s linear infinite' : 'none' 
-              }}>
-                🔄
-              </span>
-              <span>{loadingByAgent[(activeAgentId || 'vdata').toLowerCase()] ? 'Actualisation...' : 'Actualiser'}</span>
+              <RefreshCw
+                size={12}
+                strokeWidth={2.2}
+                aria-hidden="true"
+                style={{
+                  flexShrink: 0,
+                  animation: (isLoading || isInProgress) ? 'spin 1s linear infinite' : 'none'
+                }}
+              />
+              <span>{(isLoading || isInProgress) ? 'Actualisation...' : 'Actualiser'}</span>
             </button>
           )}
         </div>
@@ -305,9 +315,29 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
               ⚠ Actualisation impossible{formattedLastUpdate ? ` — données du ${formattedLastUpdate} (dernier résultat enregistré)` : ' — dernier résultat enregistré affiché'}.
             </div>
             {agentData?._degradedReason && (
-              <div style={{ opacity: 0.85, marginTop: '2px' }}>Cause : {String(agentData._degradedReason)}</div>
+              <div style={{ opacity: 0.9, marginTop: '2px' }}>Cause : {String(agentData._degradedReason)}</div>
             )}
-            <div style={{ opacity: 0.85, marginTop: '2px' }}>Réessayez plus tard.</div>
+            {agentData?._degradedNeedsReauth ? (
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent('switch-assistant-view', { detail: 'connectors' }))}
+                style={{
+                  marginTop: '6px',
+                  padding: '4px 10px',
+                  borderRadius: '5px',
+                  background: 'rgba(249, 115, 22, 0.2)',
+                  border: '1px solid rgba(249, 115, 22, 0.5)',
+                  color: '#FED7AA',
+                  fontSize: '10.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                Accéder aux Connecteurs →
+              </button>
+            ) : agentData?._degradedRetryable !== false ? (
+              <div style={{ opacity: 0.85, marginTop: '2px' }}>Réessayez plus tard.</div>
+            ) : null}
           </div>
         )}
 
@@ -438,6 +468,23 @@ const RightPanelContent: React.FC<RightPanelProps> = ({ logs, onInsertPrompt, ac
                     }}
                   />
                 </div>
+              </div>
+            )}
+
+            {/* K7: Reversed date range warning */}
+            {isInvalidPeriod && (
+              <div role="alert" style={{
+                fontSize: '11px',
+                lineHeight: 1.4,
+                color: '#FCA5A5',
+                background: 'rgba(239, 68, 68, 0.10)',
+                border: '1px solid rgba(239, 68, 68, 0.35)',
+                borderRadius: '6px',
+                padding: '7px 10px',
+                marginTop: '-8px',
+                marginBottom: '14px'
+              }}>
+                La date de début doit précéder la date de fin.
               </div>
             )}
 

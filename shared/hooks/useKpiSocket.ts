@@ -12,6 +12,9 @@ export interface KpiUpdateEvent {
   updatedAt?: string;
   degradedReason?: string;
   error?: string;
+  errorCode?: string;
+  retryable?: boolean;
+  needsReauth?: boolean;
   jobId?: string;
   timestamp?: number;
 }

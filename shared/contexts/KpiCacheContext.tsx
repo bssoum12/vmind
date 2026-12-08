@@ -38,8 +38,16 @@ interface KpiCacheProviderProps {
   initialAgentId?: string;
 }
 
+const KPI_STORAGE_KEYS = {
+  startDate: 'vmind_kpi_start_date',
+  endDate: 'vmind_kpi_end_date',
+  activeAgent: 'vmind_kpi_active_agent',
+} as const;
+
+const VALID_KPI_AGENTS = new Set(['VDATA', 'VFIN', 'VSELL', 'VBUY', 'VMOVE', 'VSTOCK']);
+
 export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, initialAgentId = "VDATA" }) => {
-  const [activeAgentId, setActiveAgentId] = useState<string>(initialAgentId);
+  const [activeAgentId, setActiveAgentIdState] = useState<string>(initialAgentId);
   // Set default dates: Jan 1st of current year to current date
   const now = new Date();
   const defaultStart = `${now.getFullYear()}0101`;
@@ -47,7 +55,9 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
 
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(defaultEnd);
-  
+  // K11: Gate passive load until sessionStorage (dates + active agent) has been restored on client mount
+  const [storageReady, setStorageReady] = useState<boolean>(false);
+
   const [kpisByAgent, setKpisByAgent] = useState<Record<string, any>>({});
   const [loadingByAgent, setLoadingByAgent] = useState<Record<string, boolean>>({});
   const [lastUpdatedByAgent, setLastUpdatedByAgent] = useState<Record<string, string | null>>({});
@@ -63,16 +73,54 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
   // M6: sequence & active-period guards so a slow response from a previous period never overwrites the new one
   const latestPeriodRef = useRef<string>(`${defaultStart}_${defaultEnd}`);
   const latestRequestSeqByAgentRef = useRef<Record<string, number>>({});
-  // True once the user manually edits Début/Fin; before that, initial passive load syncs inputs to the snapshot's real period
+  // K10: tracks the currently running job's period per agent so changing dates never unlocks Actualiser prematurely
+  const activeRunPeriodByAgentRef = useRef<Record<string, string | null>>({});
+  // True once the user manually edits Début/Fin or restores them from sessionStorage
   const hasUserEditedDatesRef = useRef<boolean>(false);
   // Incrémenté quand les cartes sont vidées : relance la lecture passive même si
   // « déconnecté » puis « connecté » arrivent dans le même rendu
   const [passiveReloadToken, setPassiveReloadToken] = useState<number>(0);
 
+  // K11: Restore saved period & active agent from sessionStorage on reload
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const savedStart = sessionStorage.getItem(KPI_STORAGE_KEYS.startDate);
+        const savedEnd = sessionStorage.getItem(KPI_STORAGE_KEYS.endDate);
+        const savedAgent = sessionStorage.getItem(KPI_STORAGE_KEYS.activeAgent);
+        if (savedStart && savedEnd && /^\d{8}$/.test(savedStart) && /^\d{8}$/.test(savedEnd)) {
+          hasUserEditedDatesRef.current = true;
+          latestPeriodRef.current = `${savedStart}_${savedEnd}`;
+          setStartDate(savedStart);
+          setEndDate(savedEnd);
+        }
+        if (savedAgent && VALID_KPI_AGENTS.has(savedAgent.toUpperCase())) {
+          setActiveAgentIdState(savedAgent.toUpperCase());
+        }
+      } catch {
+        // Ignore sessionStorage restrictions
+      }
+    }
+    setStorageReady(true);
+  }, []);
+
+  const setActiveAgentId = useCallback((agentId: string) => {
+    const normalized = (agentId || 'VDATA').toUpperCase();
+    setActiveAgentIdState(normalized);
+    if (typeof window !== 'undefined' && VALID_KPI_AGENTS.has(normalized)) {
+      try {
+        sessionStorage.setItem(KPI_STORAGE_KEYS.activeAgent, normalized);
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+  }, []);
+
   useEffect(() => {
     if (activeConnection && activeConnection.status === 'connected') {
       const connKey = `${activeConnection.id}_${activeConnection.connector_type || 'tralis'}_${activeConnection.client_id || 'DEMO'}`;
-      if (lastActiveConnKeyRef.current !== connKey) {
+      const prevKey = lastActiveConnKeyRef.current;
+      if (prevKey !== connKey) {
         lastActiveConnKeyRef.current = connKey;
         // Roles come from the VMIND user only: no admin role is ever assumed
         setCurrentUser((prev: any) => ({
@@ -82,7 +130,10 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
         }));
         setKpisByAgent({});
         setLastUpdatedByAgent({});
-        hasUserEditedDatesRef.current = false;
+        // K11: Only reset user-edited dates when actually switching between two distinct connections, NOT on initial F5 hydration
+        if (prevKey && prevKey !== 'disconnected') {
+          hasUserEditedDatesRef.current = false;
+        }
         // Cartes vidées : la prochaine lecture passive doit relire la base
         lastPassiveFetchKeyRef.current = '';
         setPassiveReloadToken(t => t + 1);
@@ -149,6 +200,14 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
     setError(null);
     setStartDate(start);
     setEndDate(end);
+    if (typeof window !== 'undefined' && /^\d{8}$/.test(start) && /^\d{8}$/.test(end)) {
+      try {
+        sessionStorage.setItem(KPI_STORAGE_KEYS.startDate, start);
+        sessionStorage.setItem(KPI_STORAGE_KEYS.endDate, end);
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
   };
 
   const clearError = () => setError(null);
@@ -165,6 +224,16 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
     if (!isConnectorConnected) {
       console.log(`[KPI CONTEXT] Connecteur ERP déconnecté — requête KPI évitée.`);
       setLoadingByAgent(prev => ({ ...prev, [agentKey]: false }));
+      return;
+    }
+
+    // K7: Never fire a backend request when end date precedes start date
+    if (startDate && endDate && startDate > endDate) {
+      return;
+    }
+
+    // K10: Block a second manual refresh while this agent already has an active run in progress
+    if (force && activeRunPeriodByAgentRef.current[agentKey]) {
       return;
     }
 
@@ -244,6 +313,7 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
 
       // Si le backend a accepté le calcul en arrière-plan (HTTP 202 Accepted)
       if (response && (response.status === 'accepted' || response.status === 'in_progress')) {
+        activeRunPeriodByAgentRef.current[agentKey] = reqPeriod;
         setLoadingByAgent(prev => ({ ...prev, [agentKey]: true }));
         setKpisByAgent(prev => {
           const existing = prev[agentKey];
@@ -259,12 +329,22 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
 
       // Si le backend indique qu'aucune donnée n'est encore stockée en base (État 'En attente')
       if (response && response.stored === false) {
-        const stillRunning = Boolean(response.inProgress);
+        const stillRunningPeriod = Boolean(response.inProgress);
+        const stillRunningAgent = Boolean(response._agentInProgress || stillRunningPeriod);
+        if (stillRunningAgent) {
+          const runPeriod = (response._runningStartDate && response._runningEndDate)
+            ? `${response._runningStartDate}_${response._runningEndDate}`
+            : (activeRunPeriodByAgentRef.current[agentKey] || reqPeriod);
+          activeRunPeriodByAgentRef.current[agentKey] = runPeriod;
+        } else if (!activeRunPeriodByAgentRef.current[agentKey] || activeRunPeriodByAgentRef.current[agentKey] === reqPeriod) {
+          activeRunPeriodByAgentRef.current[agentKey] = null;
+        }
+        const effectiveLoading = stillRunningAgent || Boolean(activeRunPeriodByAgentRef.current[agentKey]);
         setKpisByAgent(prev => ({
           ...prev,
-          [agentKey]: { _stored: false, _inProgress: stillRunning, _currency: response._currency }
+          [agentKey]: { _stored: false, _inProgress: effectiveLoading, _currency: response._currency }
         }));
-        setLoadingByAgent(prev => ({ ...prev, [agentKey]: stillRunning }));
+        setLoadingByAgent(prev => ({ ...prev, [agentKey]: effectiveLoading }));
         return;
       }
 
@@ -311,11 +391,15 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
         }
 
         // Mode dégradé, devise dynamique & écart de période : suit toujours la dernière réponse
-        updatedAgentData._inProgress = Boolean(response?._inProgress);
+        const backendAgentRunning = Boolean(response?._inProgress || response?._agentInProgress);
+        const effectiveRunning = backendAgentRunning || (Boolean(activeRunPeriodByAgentRef.current[agentKey]) && activeRunPeriodByAgentRef.current[agentKey] !== reqPeriod);
+        updatedAgentData._inProgress = effectiveRunning;
         updatedAgentData._currency = response?._currency ?? response?._meta?.currency ?? updatedAgentData._currency ?? '';
         updatedAgentData._isDegraded = Boolean(response?._isDegraded);
         updatedAgentData._degradedWarning = response?._isDegraded ? response._degradedWarning : undefined;
         updatedAgentData._degradedReason = response?._isDegraded ? response._degradedReason : undefined;
+        updatedAgentData._degradedRetryable = response?._isDegraded ? response._degradedRetryable : undefined;
+        updatedAgentData._degradedNeedsReauth = response?._isDegraded ? response._degradedNeedsReauth : undefined;
         updatedAgentData._periodMismatch = effectivePeriodMismatch;
         updatedAgentData._snapshotStartDate = response?._snapshotStartDate || undefined;
         updatedAgentData._snapshotEndDate = response?._snapshotEndDate || undefined;
@@ -326,8 +410,19 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
         };
       });
 
-      // Synchronise le spinner avec l'état Redis retourné (ex. F5 pendant une actualisation ou après redémarrage backend)
-      setLoadingByAgent(prev => ({ ...prev, [agentKey]: Boolean(response?._inProgress) }));
+      // K10 / K11: Synchronise le spinner avec l'état Redis (par période ET au niveau spécialiste)
+      // Ne déverrouille JAMAIS « Actualiser » si une autre période est encore en cours de calcul pour ce spécialiste
+      const backendInProgress = Boolean(response?._inProgress || response?._agentInProgress);
+      if (backendInProgress) {
+        const runPeriod = (response?._runningStartDate && response?._runningEndDate)
+          ? `${response._runningStartDate}_${response._runningEndDate}`
+          : (activeRunPeriodByAgentRef.current[agentKey] || reqPeriod);
+        activeRunPeriodByAgentRef.current[agentKey] = runPeriod;
+        setLoadingByAgent(prev => ({ ...prev, [agentKey]: true }));
+      } else {
+        activeRunPeriodByAgentRef.current[agentKey] = null;
+        setLoadingByAgent(prev => ({ ...prev, [agentKey]: false }));
+      }
 
       // Actualisation pendant le compteur du backend : aucune notification affichée.
       // L'utilisateur voit une actualisation normale ; « Dernière actualisation » garde l'heure réelle du calcul (_updatedAt).
@@ -368,9 +463,23 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
     const evtAgent = (event.agentId || '').toLowerCase();
     if (!evtAgent) return;
 
-    // Ignorer un événement d'une autre période si l'utilisateur a changé de dates entre-temps
     const evtPeriod = `${event.startDate}_${event.endDate}`;
+    const trackedPeriod = activeRunPeriodByAgentRef.current[evtAgent];
+
+    // K10: Always release the agent-level lock/spinner when the active run finishes,
+    // even if the user changed dates while it was running
+    if (!trackedPeriod || trackedPeriod === evtPeriod) {
+      activeRunPeriodByAgentRef.current[evtAgent] = null;
+      setLoadingByAgent(prev => ({ ...prev, [evtAgent]: false }));
+    }
+
+    // Ignorer la mise à jour d'affichage d'une autre période si l'utilisateur a changé de dates entre-temps
     if (event.startDate && event.endDate && latestPeriodRef.current !== evtPeriod) {
+      setKpisByAgent(prev => {
+        const existing = prev[evtAgent];
+        if (!existing || !existing._inProgress) return prev;
+        return { ...prev, [evtAgent]: { ...existing, _inProgress: false } };
+      });
       return;
     }
 
@@ -387,6 +496,9 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
             ? {
                 _isDegraded: true,
                 _degradedReason: event.degradedReason || event.error,
+                _degradedRetryable: event.retryable !== false,
+                _degradedNeedsReauth: Boolean(event.needsReauth || event.errorCode === 'ERP_NO_TOOLS'),
+                _degradedCode: event.errorCode,
                 _degradedWarning: "Service d'analyse temporairement inaccessible. Dernier instantané conservé."
               }
             : {})
@@ -419,8 +531,10 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
 
   // Chargement passif depuis PostgreSQL lors du changement d'onglet spécialiste ou de date (NE LANCE JAMAIS n8n)
   useEffect(() => {
-    if (!currentUser || !isConnectorConnected) return;
+    if (!storageReady || !currentUser || !isConnectorConnected) return;
     if (typeof window !== 'undefined' && (window.location.pathname === '/login' || window.location.pathname.startsWith('/login') || window.location.pathname.startsWith('/reset-password'))) return;
+    // K7: Do not fire passive fetch while end date precedes start date
+    if (startDate && endDate && startDate > endDate) return;
 
     const currentAgent = activeAgentId || 'VDATA';
     const lowerAgent = currentAgent.toLowerCase();
@@ -431,7 +545,7 @@ export const KpiCacheProvider: React.FC<KpiCacheProviderProps> = ({ children, in
     if (lastPassiveFetchKeyRef.current === fetchKey) return;
     lastPassiveFetchKeyRef.current = fetchKey;
     fetchKpis(lowerAgent, false);
-  }, [startDate, endDate, activeAgentId, currentUser?.username, currentUser?.client_id, activeConnection?.client_id, activeConnection?.connector_type, isConnectorConnected, passiveReloadToken]);
+  }, [storageReady, startDate, endDate, activeAgentId, currentUser?.username, currentUser?.client_id, activeConnection?.client_id, activeConnection?.connector_type, isConnectorConnected, passiveReloadToken]);
 
   // Polling de secours (uniquement pendant qu'un calcul tourne en arrière-plan, ex. si WebSocket coupé ou backend redémarré)
   const currentAgentForPoll = (activeAgentId || 'VDATA').toLowerCase();
