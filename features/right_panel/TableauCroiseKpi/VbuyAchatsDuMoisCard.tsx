@@ -6,6 +6,7 @@ import { useKpis } from '@/shared/contexts/KpiCacheContext';
 import { TrendingUp, TrendingDown, RefreshCw, Building2, ChevronRight, Info, ShoppingCart } from 'lucide-react';
 import { AnimatedNumber } from './AnimatedNumber';
 import { resolveKpiCurrency } from './kpiCurrency';
+import { KPI_THEME } from './kpiCardTheme';
 
 interface VbuyAchatsDuMoisCardProps {
   activeAgentId?: string;
@@ -115,24 +116,24 @@ export const VbuyAchatsDuMoisCard: React.FC<VbuyAchatsDuMoisCardProps> = ({
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span style={{
-            fontSize: '9px',
-            fontFamily: 'var(--font-mono)',
-            fontWeight: 800,
+            fontSize: '11px',
+            fontFamily: KPI_THEME.fontSans,
+            fontWeight: 700,
             textTransform: 'uppercase',
-            letterSpacing: '1.5px',
-            color: '#E2E8F0'
+            letterSpacing: '0.06em',
+            color: KPI_THEME.textSecondary
           }}>
             ACHATS DU MOIS
           </span>
           <span style={{
-            fontSize: '9px',
-            fontWeight: 800,
-            color: '#10B981',
-            background: 'rgba(16, 185, 129, 0.15)',
-            border: '1px solid rgba(16, 185, 129, 0.35)',
-            padding: '1px 6px',
+            fontSize: '10px',
+            fontWeight: 700,
+            color: KPI_THEME.positive,
+            background: 'rgba(52, 211, 153, 0.16)',
+            border: '1px solid rgba(52, 211, 153, 0.4)',
+            padding: '2px 7px',
             borderRadius: '4px',
-            letterSpacing: '0.5px'
+            letterSpacing: '0.05em'
           }}>
             VBUY
           </span>
@@ -221,15 +222,16 @@ export const VbuyAchatsDuMoisCard: React.FC<VbuyAchatsDuMoisCardProps> = ({
               <div style={{ flex: 1, minWidth: 0 }}>
                 
                 {/* Header subtext & Details pill */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', minWidth: 0 }}>
-                  <span style={{ fontSize: '9px', color: '#64748B', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', minWidth: 0, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '10px', color: KPI_THEME.textMuted, textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0 }}>
                     TOTAL ACHATS ({summary.nom_mois_actuel})
                   </span>
                   <span style={{
-                    fontSize: '9px',
-                    color: isCardHovered ? '#6EE7B7' : '#64748B',
-                    background: isCardHovered ? 'rgba(16, 185, 129, 0.18)' : 'rgba(255, 255, 255, 0.04)',
-                    border: isCardHovered ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(255, 255, 255, 0.08)',
+                    fontSize: '10px',
+                    fontWeight: 600,
+                    color: isCardHovered ? '#6EE7B7' : KPI_THEME.textSecondary,
+                    background: isCardHovered ? 'rgba(16, 185, 129, 0.18)' : 'rgba(255, 255, 255, 0.06)',
+                    border: isCardHovered ? '1px solid rgba(16, 185, 129, 0.4)' : `1px solid ${KPI_THEME.rowBorder}`,
                     padding: '2px 8px',
                     borderRadius: '12px',
                     display: 'flex',
@@ -239,18 +241,19 @@ export const VbuyAchatsDuMoisCard: React.FC<VbuyAchatsDuMoisCardProps> = ({
                     whiteSpace: 'nowrap',
                     flexShrink: 0
                   }}>
-                    <Info size={10} style={{ color: isCardHovered ? '#10B981' : '#94A3B8' }} />
+                    <Info size={10} style={{ color: isCardHovered ? KPI_THEME.positive : KPI_THEME.textSecondary }} />
                     {isCardHovered ? 'Détails actifs' : 'Détails'}
                   </span>
                 </div>
 
                 {/* Main Total Amount */}
                 <div style={{
-                  fontSize: '16px',
-                  fontWeight: 900,
-                  color: '#FFFFFF',
-                  fontFamily: 'monospace',
-                  letterSpacing: '-0.4px',
+                  fontSize: '19px',
+                  fontWeight: 800,
+                  color: KPI_THEME.textPrimary,
+                  fontFamily: KPI_THEME.fontSans,
+                  fontVariantNumeric: 'tabular-nums',
+                  letterSpacing: '-0.02em',
                   marginBottom: '10px',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
@@ -263,10 +266,10 @@ export const VbuyAchatsDuMoisCard: React.FC<VbuyAchatsDuMoisCardProps> = ({
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: '14px', flexWrap: 'wrap' }}>
                   {/* Col 1: Factures Validées */}
                   <div style={{ flexShrink: 0 }}>
-                    <div style={{ fontSize: '15px', fontWeight: 800, color: '#FFFFFF', lineHeight: 1.2 }}>
+                    <div style={{ fontSize: '16px', fontWeight: 800, color: KPI_THEME.textPrimary, fontVariantNumeric: 'tabular-nums', lineHeight: 1.2 }}>
                       <AnimatedNumber value={summary.nb_factures_mois_actuel} />
                     </div>
-                    <div style={{ fontSize: '9px', color: '#64748B', lineHeight: 1.2, marginTop: '2px', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: '10.5px', fontWeight: 500, color: KPI_THEME.textSecondary, lineHeight: 1.25, marginTop: '2px', whiteSpace: 'nowrap' }}>
                       facture(s) validée(s)
                     </div>
                   </div>
@@ -274,9 +277,10 @@ export const VbuyAchatsDuMoisCard: React.FC<VbuyAchatsDuMoisCardProps> = ({
                   {/* Col 2: Variation M/M-1 */}
                   <div style={{ flexShrink: 0 }}>
                     <div style={{
-                      fontSize: '15px',
+                      fontSize: '16px',
                       fontWeight: 800,
-                      color: isPositiveTrend ? '#10B981' : '#FF4757',
+                      color: isPositiveTrend ? KPI_THEME.positive : KPI_THEME.negative,
+                      fontVariantNumeric: 'tabular-nums',
                       lineHeight: 1.2,
                       display: 'flex',
                       alignItems: 'center',
@@ -285,16 +289,16 @@ export const VbuyAchatsDuMoisCard: React.FC<VbuyAchatsDuMoisCardProps> = ({
                       {isPositiveTrend ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
                       <span>{isPositiveTrend ? '+' : ''}{summary.variation_pct}%</span>
                     </div>
-                    <div style={{ fontSize: '9px', color: isPositiveTrend ? '#10B981' : '#FF4757', fontWeight: 600, lineHeight: 1.2, marginTop: '2px', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: '10.5px', color: isPositiveTrend ? KPI_THEME.positive : KPI_THEME.negative, fontWeight: 600, lineHeight: 1.25, marginTop: '2px', whiteSpace: 'nowrap' }}>
                       vs M-1
                     </div>
                   </div>
                 </div>
 
                 {/* Subtext showing Mois Précédent Amount */}
-                <div style={{ marginTop: '6px', fontSize: '9px', color: '#94A3B8', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <span style={{ color: '#64748B' }}>{summary.nom_mois_precedent} :</span>
-                  <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#CBD5E1' }}>
+                <div style={{ marginTop: '8px', fontSize: '11px', color: KPI_THEME.textSecondary, display: 'flex', alignItems: 'center', gap: '5px', fontVariantNumeric: 'tabular-nums' }}>
+                  <span style={{ color: KPI_THEME.textMuted, fontWeight: 500 }}>{summary.nom_mois_precedent} :</span>
+                  <span style={{ fontFamily: KPI_THEME.fontSans, fontWeight: 700, color: KPI_THEME.textPrimary }}>
                     <AnimatedNumber value={summary.total_achats_mois_precedent_tnd} formatter={formatAmount} />
                   </span>
                 </div>

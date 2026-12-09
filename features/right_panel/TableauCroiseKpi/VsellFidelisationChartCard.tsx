@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useKpis } from "../../../shared/contexts/KpiCacheContext";
 import { SkeletonLoader } from "@/components/vmind/SkeletonLoader";
+import { KPI_THEME, kpiHeaderStyle, kpiTagStyle, kpiEmptyStyle } from "./kpiCardTheme";
 
 interface TrendPoint {
   label: string;
@@ -38,15 +39,18 @@ export const VsellFidelisationChartCard: React.FC<VsellFidelisationChartCardProp
     if (loading || !Array.isArray(data) || data.length === 0) return;
     setAnimProgress(0);
     const duration = 1200;
-    const start = performance.now();
+    let start: number | null = null;
+    let rafId = 0;
     const animate = (now: number) => {
-      const t = Math.min((now - start) / duration, 1);
+      if (start === null) start = now;
+      const t = Math.max(0, Math.min((now - start) / duration, 1));
       const ease = t * (2 - t);
       setAnimProgress(ease);
-      if (t < 1) requestAnimationFrame(animate);
+      if (t < 1) rafId = requestAnimationFrame(animate);
     };
-    requestAnimationFrame(animate);
-  }, [data, loading]);
+    rafId = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(rafId);
+  }, [toolData.data, loading]);
 
   if (activeAgentId !== "VSELL") {
     return null;
@@ -66,7 +70,7 @@ export const VsellFidelisationChartCard: React.FC<VsellFidelisationChartCardProp
   const rates = safeData.flatMap(d => [d.rate, d.ratePrev]);
   const maxVal = rates.length > 0 ? Math.max(...rates) : 100;
   const minVal = rates.length > 0 ? Math.min(...rates) : 0;
-  
+
   // Calculate padded vertical bounds
   const valMin = Math.max(0, minVal - 5);
   const valMax = Math.min(100, maxVal + 5);
@@ -79,8 +83,8 @@ export const VsellFidelisationChartCard: React.FC<VsellFidelisationChartCardProp
     return { x, yRate, yRatePrev, ...d };
   });
 
-  const rateLinePath = points.length > 0 
-    ? points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.yRate.toFixed(1)}`).join(' ') 
+  const rateLinePath = points.length > 0
+    ? points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.yRate.toFixed(1)}`).join(' ')
     : '';
 
   const ratePrevLinePath = points.length > 0
@@ -95,18 +99,18 @@ export const VsellFidelisationChartCard: React.FC<VsellFidelisationChartCardProp
         position: "relative",
         marginTop: "16px",
         overflow: "visible",
-        padding: "16px",
-        backgroundColor: cardHovered ? "rgba(6, 17, 31, 0.85)" : "rgba(6, 17, 31, 0.7)",
+        padding: "16px 16px 14px",
+        backgroundColor: cardHovered ? KPI_THEME.cardBgHover : KPI_THEME.cardBg,
         backgroundImage: `
           radial-gradient(${themeColor}08 1px, transparent 0),
           radial-gradient(${themeColor}03 1px, transparent 0)
         `,
         backgroundSize: "12px 12px",
         backgroundPosition: "0 0, 6px 6px",
-        border: cardHovered ? `1px solid ${themeColor}60` : `1px solid ${themeColor}2b`,
+        border: cardHovered ? `1px solid ${themeColor}70` : `1px solid ${themeColor}38`,
         borderRadius: "8px",
-        boxShadow: cardHovered 
-          ? `0 10px 35px rgba(0, 0, 0, 0.55), inset 0 0 16px ${themeColor}15, 0 0 15px ${themeColor}20` 
+        boxShadow: cardHovered
+          ? `0 10px 35px rgba(0, 0, 0, 0.55), inset 0 0 16px ${themeColor}15, 0 0 15px ${themeColor}20`
           : `0 10px 35px rgba(0, 0, 0, 0.55), inset 0 0 16px ${themeColor}08`,
         transform: cardHovered ? "translateY(-1px) scale(1.005)" : "none",
         transition: "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
@@ -119,7 +123,7 @@ export const VsellFidelisationChartCard: React.FC<VsellFidelisationChartCardProp
       <div style={{ position: "absolute", top: 0, right: 0, width: "10px", height: "10px", borderTop: `2px solid ${themeColor}`, borderRight: `2px solid ${themeColor}`, borderRadius: "0 2px 0 0", boxShadow: `0 0 5px ${themeColor}60` }} />
       <div style={{ position: "absolute", bottom: 0, left: 0, width: "10px", height: "10px", borderBottom: `2px solid ${themeColor}`, borderLeft: `2px solid ${themeColor}`, borderRadius: "0 0 0 2px", boxShadow: `0 0 5px ${themeColor}60` }} />
       <div style={{ position: "absolute", bottom: 0, right: 0, width: "10px", height: "10px", borderBottom: `2px solid ${themeColor}`, borderRight: `2px solid ${themeColor}`, borderRadius: "0 0 2px 0", boxShadow: `0 0 5px ${themeColor}60` }} />
-      
+
       {/* Scanline top */}
       <div
         style={{
@@ -134,22 +138,9 @@ export const VsellFidelisationChartCard: React.FC<VsellFidelisationChartCardProp
       />
 
       {/* Header */}
-      <div
-        style={{
-          fontSize: "9px",
-          color: "var(--muted)",
-          fontFamily: "var(--font-mono)",
-          letterSpacing: "1.5px",
-          textTransform: "uppercase",
-          marginBottom: "6px",
-          fontWeight: 600,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-      >
+      <div style={{ ...kpiHeaderStyle, marginBottom: "8px" }}>
         <span>Taux de fidélisation (%)</span>
-        <span style={{ color: themeColor, fontSize: "8px", fontWeight: 700 }}>VSELL</span>
+        <span style={kpiTagStyle(themeColor)}>VSELL</span>
       </div>
 
       {loading ? (
@@ -159,7 +150,7 @@ export const VsellFidelisationChartCard: React.FC<VsellFidelisationChartCardProp
         </div>
       ) : error ? (
         <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-          <span style={{ color: "var(--red)", fontSize: "9px", fontFamily: "var(--font-mono)" }}>
+          <span style={{ color: KPI_THEME.negative, fontSize: "11px", fontWeight: 500, fontFamily: KPI_THEME.fontSans }}>
             {error}
           </span>
           <button
@@ -169,8 +160,9 @@ export const VsellFidelisationChartCard: React.FC<VsellFidelisationChartCardProp
               border: "none",
               color: themeColor,
               cursor: "pointer",
-              fontSize: "8px",
-              fontFamily: "var(--font-mono)",
+              fontSize: "11px",
+              fontWeight: 600,
+              fontFamily: KPI_THEME.fontSans,
               textDecoration: "underline",
               padding: 0,
               textAlign: "left",
@@ -180,81 +172,84 @@ export const VsellFidelisationChartCard: React.FC<VsellFidelisationChartCardProp
           </button>
         </div>
       ) : safeData.length === 0 ? (
-        <div style={{ fontSize: "9px", fontFamily: "var(--font-mono)", color: "var(--muted)", padding: "4px 0" }}>
-          AUCUNE DONNÉE DISPONIBLE
+        <div style={kpiEmptyStyle}>
+          Aucune donnée disponible
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-          
+
           {/* Main Average Value */}
           <div>
             <div
               style={{
-                color: "var(--white)",
-                fontSize: "24px",
+                color: KPI_THEME.textPrimary,
+                fontSize: "26px",
                 fontWeight: 800,
-                marginBottom: "2px",
-                lineHeight: 1,
-                fontFamily: "var(--font-body)",
+                marginBottom: "4px",
+                lineHeight: 1.05,
+                letterSpacing: "-0.02em",
+                fontFamily: KPI_THEME.fontSans,
+                fontVariantNumeric: "tabular-nums",
                 display: "flex",
                 alignItems: "baseline",
                 gap: "4px",
               }}
             >
               <span>{(averageRate * animProgress).toFixed(2)}</span>
-              <span style={{ fontSize: "14px", color: "var(--muted)", fontWeight: 600 }}>%</span>
+              <span style={{ fontSize: "14px", color: KPI_THEME.textSecondary, fontWeight: 700 }}>%</span>
             </div>
-            <div style={{ fontSize: "7.5px", color: "var(--muted)", fontFamily: "var(--font-mono)", textTransform: "uppercase" }}>
+            <div style={{ fontSize: "10px", fontWeight: 600, color: KPI_THEME.textMuted, fontFamily: KPI_THEME.fontSans, letterSpacing: "0.02em" }}>
               Moyenne des 6 derniers mois (12m glissants)
             </div>
           </div>
 
           {/* SVG Line Chart Container */}
           <div style={{ position: "relative", height: `${chartHeight}px`, marginTop: "4px" }}>
-            
+
             {/* Hover Tooltip Overlay */}
             {hoveredIndex !== null && points[hoveredIndex] && (
-              <div 
+              <div
                 style={{
                   position: 'absolute',
-                  left: `${Math.max(10, Math.min(cardWidth - 145, points[hoveredIndex].x - 68))}px`,
-                  top: `${Math.max(-45, points[hoveredIndex].yRate - 52)}px`,
-                  background: 'rgba(10, 24, 40, 0.98)',
+                  left: `${Math.max(10, Math.min(cardWidth - 155, points[hoveredIndex].x - 75))}px`,
+                  top: `${Math.max(-52, points[hoveredIndex].yRate - 58)}px`,
+                  background: 'rgba(7, 19, 36, 0.98)',
                   border: `1px solid ${themeColor}`,
-                  boxShadow: `0 0 15px ${themeColor}40`,
-                  borderRadius: '4px',
-                  padding: '5px 8px',
-                  fontSize: '8px',
-                  fontFamily: 'var(--font-mono)',
-                  color: 'var(--white)',
+                  boxShadow: `0 6px 20px rgba(0, 0, 0, 0.6), 0 0 12px ${themeColor}40`,
+                  borderRadius: '6px',
+                  padding: '7px 10px',
+                  fontSize: '10.5px',
+                  fontFamily: KPI_THEME.fontSans,
+                  fontVariantNumeric: 'tabular-nums',
+                  color: KPI_THEME.textPrimary,
                   pointerEvents: 'none',
                   zIndex: 20,
                   whiteSpace: 'nowrap',
                   transition: 'all 0.1s ease',
-                  backdropFilter: 'blur(6px)',
+                  backdropFilter: 'blur(8px)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '2px',
+                  gap: '3px',
                 }}
               >
-                <div style={{ borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '2px', marginBottom: '2px' }}>
-                  <strong style={{ color: 'var(--white)' }}>{points[hoveredIndex].label}</strong>
-                </div>
-                 <div>
-                  <span style={{ color: 'var(--muted)' }}>Taux Actuel :</span> <strong style={{ color: themeColor }}>{points[hoveredIndex].rate.toFixed(2)}%</strong>
-                  <span style={{ color: 'var(--muted)', fontSize: '7.5px' }}> ({points[hoveredIndex].activeClients}/{points[hoveredIndex].totalClients})</span>
+                <div style={{ borderBottom: `1px solid ${KPI_THEME.divider}`, paddingBottom: '3px', marginBottom: '2px' }}>
+                  <strong style={{ color: KPI_THEME.textPrimary }}>{points[hoveredIndex].label}</strong>
                 </div>
                 <div>
-                  <span style={{ color: 'var(--muted)' }}>Taux en {(() => {
+                  <span style={{ color: KPI_THEME.textSecondary }}>Taux actuel :</span> <strong style={{ color: themeColor }}>{points[hoveredIndex].rate.toFixed(2)}%</strong>
+                  <span style={{ color: KPI_THEME.textMuted, fontSize: '10px' }}> ({points[hoveredIndex].activeClients}/{points[hoveredIndex].totalClients})</span>
+                </div>
+                <div>
+                  <span style={{ color: KPI_THEME.textSecondary }}>Taux en {(() => {
                     const labelParts = points[hoveredIndex].label.split(" ");
                     const yearVal = parseInt(labelParts[1]);
                     return !isNaN(yearVal) ? yearVal - 1 : "N-1";
-                  })()} :</span> <strong style={{ color: '#aaa' }}>{points[hoveredIndex].ratePrev.toFixed(2)}%</strong>
-                  <span style={{ color: 'var(--muted)', fontSize: '7.5px' }}> ({points[hoveredIndex].activeClientsPrev}/{points[hoveredIndex].totalClientsPrev})</span>
+                  })()} :</span> <strong style={{ color: KPI_THEME.textSecondary }}>{points[hoveredIndex].ratePrev.toFixed(2)}%</strong>
+                  <span style={{ color: KPI_THEME.textMuted, fontSize: '10px' }}> ({points[hoveredIndex].activeClientsPrev}/{points[hoveredIndex].totalClientsPrev})</span>
                 </div>
                 {points[hoveredIndex].ratePrev !== undefined && (
-                  <div style={{ color: (points[hoveredIndex].rate - points[hoveredIndex].ratePrev) >= 0 ? '#10b981' : '#ef4444', fontWeight: 700, marginTop: '1px' }}>
-                    Evolution : {(points[hoveredIndex].rate - points[hoveredIndex].ratePrev) >= 0 ? '▲ +' : '▼ '}{Math.abs(points[hoveredIndex].rate - points[hoveredIndex].ratePrev).toFixed(2)}%
+                  <div style={{ color: (points[hoveredIndex].rate - points[hoveredIndex].ratePrev) >= 0 ? KPI_THEME.positive : KPI_THEME.negative, fontWeight: 700, marginTop: '1px' }}>
+                    Évolution : {(points[hoveredIndex].rate - points[hoveredIndex].ratePrev) >= 0 ? '▲ +' : '▼ '}{Math.abs(points[hoveredIndex].rate - points[hoveredIndex].ratePrev).toFixed(2)}%
                   </div>
                 )}
               </div>
@@ -262,31 +257,31 @@ export const VsellFidelisationChartCard: React.FC<VsellFidelisationChartCardProp
 
             {/* SVG Plot */}
             <svg width="100%" height={chartHeight} viewBox={`0 0 ${cardWidth} ${chartHeight}`} style={{ display: 'block', overflow: 'visible' }}>
-              
+
               {/* Grid Lines */}
               <line x1={paddingX} y1={paddingY} x2={cardWidth - paddingX} y2={paddingY} stroke="rgba(255,255,255,0.02)" strokeWidth="0.8" />
               <line x1={paddingX} y1={paddingY + plotHeight} x2={cardWidth - paddingX} y2={paddingY + plotHeight} stroke="rgba(255,255,255,0.05)" strokeWidth="0.8" />
 
               {/* Hover Vertical Guide Line */}
               {hoveredIndex !== null && points[hoveredIndex] && (
-                <line 
-                  x1={points[hoveredIndex].x} 
-                  y1={paddingY} 
-                  x2={points[hoveredIndex].x} 
-                  y2={chartHeight - paddingY} 
-                  stroke="rgba(255,255,255,0.12)" 
-                  strokeDasharray="2 2" 
+                <line
+                  x1={points[hoveredIndex].x}
+                  y1={paddingY}
+                  x2={points[hoveredIndex].x}
+                  y2={chartHeight - paddingY}
+                  stroke="rgba(255,255,255,0.12)"
+                  strokeDasharray="2 2"
                   strokeWidth="1"
                 />
               )}
 
               {/* Previous Year Line (Dimmed Grey/Dashed) */}
               {ratePrevLinePath && (
-                <path 
-                  d={ratePrevLinePath} 
-                  fill="none" 
-                  stroke="rgba(255, 255, 255, 0.2)" 
-                  strokeWidth="1" 
+                <path
+                  d={ratePrevLinePath}
+                  fill="none"
+                  stroke="rgba(255, 255, 255, 0.2)"
+                  strokeWidth="1"
                   strokeDasharray="3 3"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -295,11 +290,11 @@ export const VsellFidelisationChartCard: React.FC<VsellFidelisationChartCardProp
 
               {/* Current Year Line (Glowing Gold/Amber) */}
               {rateLinePath && (
-                <path 
-                  d={rateLinePath} 
-                  fill="none" 
-                  stroke={themeColor} 
-                  strokeWidth="1.8" 
+                <path
+                  d={rateLinePath}
+                  fill="none"
+                  stroke={themeColor}
+                  strokeWidth="1.8"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
@@ -354,16 +349,16 @@ export const VsellFidelisationChartCard: React.FC<VsellFidelisationChartCardProp
           </div>
 
           {/* Chart Legend */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "7px", fontFamily: "var(--font-mono)" }}>
-            <div style={{ display: "flex", gap: "8px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "3px" }}>
-                <div style={{ width: "6px", height: "1.5px", backgroundColor: themeColor }} />
-                <span style={{ color: "var(--muted)", textTransform: "uppercase" }}>Taux Actuel</span>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "9.5px", fontWeight: 600, fontFamily: KPI_THEME.fontSans, gap: "6px" }}>
+            <div style={{ display: "flex", gap: "10px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                <div style={{ width: "8px", height: "2px", backgroundColor: themeColor }} />
+                <span style={{ color: KPI_THEME.textSecondary }}>Actuel</span>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "3px" }}>
-                <div style={{ width: "6px", height: "1px", borderTop: "1px dashed rgba(255,255,255,0.4)" }} />
-                <span style={{ color: "var(--muted)", textTransform: "uppercase" }}>
-                  Année {(() => {
+              <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                <div style={{ width: "8px", height: "1px", borderTop: "1.5px dashed rgba(203,213,225,0.65)" }} />
+                <span style={{ color: KPI_THEME.textSecondary }}>
+                  {(() => {
                     const lastPoint = safeData[safeData.length - 1];
                     if (!lastPoint) return "N-1";
                     const parts = lastPoint.label.split(" ");
@@ -373,7 +368,7 @@ export const VsellFidelisationChartCard: React.FC<VsellFidelisationChartCardProp
                 </span>
               </div>
             </div>
-            <div style={{ color: "rgba(255,255,255,0.3)" }}>
+            <div style={{ color: KPI_THEME.textMuted, fontVariantNumeric: "tabular-nums" }}>
               {safeData[0]?.label} → {safeData[safeData.length - 1]?.label}
             </div>
           </div>

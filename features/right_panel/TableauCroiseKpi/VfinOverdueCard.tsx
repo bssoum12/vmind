@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useKpis } from "../../../shared/contexts/KpiCacheContext";
 import { SkeletonLoader } from "@/components/vmind/SkeletonLoader";
+import { KPI_THEME, kpiHeaderStyle } from "./kpiCardTheme";
 
 interface UnpaidInterval {
   key: string;
@@ -38,6 +39,7 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
   const nbClients = Number(summary?.nb_clients ?? 0) || 0;
 
   const loading = loadingByAgent["vfin"] && !toolData.ok;
+  const unavailable = !loading && toolData.ok === false;
   const error = !loading && !toolData.ok && globalError ? globalError : "";
 
   // Count-up progress animation
@@ -45,14 +47,17 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
     if (loading || totalImpayes === 0) return;
     setAnimProgress(0);
     const duration = 1200;
-    const start = performance.now();
+    let start: number | null = null;
+    let rafId = 0;
     const animate = (now: number) => {
-      const t = Math.min((now - start) / duration, 1);
+      if (start === null) start = now;
+      const t = Math.max(0, Math.min((now - start) / duration, 1));
       const ease = t * (2 - t);
       setAnimProgress(ease);
-      if (t < 1) requestAnimationFrame(animate);
+      if (t < 1) rafId = requestAnimationFrame(animate);
     };
-    requestAnimationFrame(animate);
+    rafId = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(rafId);
   }, [totalImpayes, loading]);
 
   if (activeAgentId !== "VFIN") {
@@ -80,8 +85,8 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
   const segmentCircles = intervals.map((item) => {
     // Resolve CSS variables to actual hex colors for consistent SVG rendering
     const resolvedColor = item.color === "var(--red)" ? "#FF4757" : item.color === "var(--green)" ? "#1D9E75" : item.color;
-    
-    const gapLength = totalImpayes > 0 && item.percentage > 0 ? 2.5 : 0; 
+
+    const gapLength = totalImpayes > 0 && item.percentage > 0 ? 2.5 : 0;
     const segmentLength = (item.percentage / 100) * circumference;
     const dashArray = `${Math.max(0, segmentLength - gapLength)} ${circumference}`;
     const rotation = (cumulativePercentage / 100) * 360 - 90;
@@ -104,18 +109,18 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
         position: "relative",
         marginTop: "16px",
         overflow: "hidden",
-        padding: "16px",
-        backgroundColor: hovered ? "rgba(6, 17, 31, 0.85)" : "rgba(6, 17, 31, 0.7)",
+        padding: "16px 16px 14px",
+        backgroundColor: hovered ? KPI_THEME.cardBgHover : KPI_THEME.cardBg,
         backgroundImage: `
           radial-gradient(${themeColor}08 1px, transparent 0),
           radial-gradient(${themeColor}03 1px, transparent 0)
         `,
         backgroundSize: "12px 12px",
         backgroundPosition: "0 0, 6px 6px",
-        border: hovered ? `1px solid ${themeColor}60` : `1px solid ${themeColor}2b`,
+        border: hovered ? `1px solid ${themeColor}70` : `1px solid ${themeColor}38`,
         borderRadius: "8px",
-        boxShadow: hovered 
-          ? `0 10px 35px rgba(0, 0, 0, 0.55), inset 0 0 16px ${themeColor}15, 0 0 15px ${themeColor}20` 
+        boxShadow: hovered
+          ? `0 10px 35px rgba(0, 0, 0, 0.55), inset 0 0 16px ${themeColor}15, 0 0 15px ${themeColor}20`
           : `0 10px 35px rgba(0, 0, 0, 0.55), inset 0 0 16px ${themeColor}08`,
         transform: hovered ? "translateY(-1px) scale(1.005)" : "none",
         transition: "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
@@ -126,7 +131,7 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
       <div style={{ position: "absolute", top: 0, right: 0, width: "10px", height: "10px", borderTop: `2px solid ${themeColor}`, borderRight: `2px solid ${themeColor}`, borderRadius: "0 2px 0 0", boxShadow: `0 0 5px ${themeColor}60` }} />
       <div style={{ position: "absolute", bottom: 0, left: 0, width: "10px", height: "10px", borderBottom: `2px solid ${themeColor}`, borderLeft: `2px solid ${themeColor}`, borderRadius: "0 0 0 2px", boxShadow: `0 0 5px ${themeColor}60` }} />
       <div style={{ position: "absolute", bottom: 0, right: 0, width: "10px", height: "10px", borderBottom: `2px solid ${themeColor}`, borderRight: `2px solid ${themeColor}`, borderRadius: "0 0 2px 0", boxShadow: `0 0 5px ${themeColor}60` }} />
-      
+
       {/* scanline top */}
       <div
         style={{
@@ -141,20 +146,7 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
       />
 
       {/* Header */}
-      <div
-        style={{
-          fontSize: "9px",
-          color: "var(--muted)",
-          fontFamily: "var(--font-mono)",
-          letterSpacing: "1.5px",
-          textTransform: "uppercase",
-          marginBottom: "16px",
-          fontWeight: 600,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-      >
+      <div style={{ ...kpiHeaderStyle, marginBottom: "14px" }}>
         <span>Répartition des impayés</span>
       </div>
 
@@ -167,20 +159,21 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
             <SkeletonLoader height="10px" width="60%" />
           </div>
         </div>
-      ) : error ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-          <span style={{ color: "var(--red)", fontSize: "9px", fontFamily: "var(--font-mono)" }}>
-            {error}
+      ) : error || unavailable ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "6px 0" }}>
+          <span style={{ color: error ? KPI_THEME.negative : KPI_THEME.warning, fontSize: "11.5px", fontWeight: 600, fontFamily: KPI_THEME.fontSans, lineHeight: 1.4 }}>
+            {error || "Données temporairement indisponibles pour cette période."}
           </span>
           <button
             onClick={() => fetchKpis('vfin', true, 'impayes')}
             style={{
               background: "none",
               border: "none",
-              color: "var(--cyan)",
+              color: KPI_THEME.info,
               cursor: "pointer",
-              fontSize: "8px",
-              fontFamily: "var(--font-mono)",
+              fontSize: "11px",
+              fontWeight: 600,
+              fontFamily: KPI_THEME.fontSans,
               textDecoration: "underline",
               padding: 0,
               textAlign: "left",
@@ -192,7 +185,7 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
       ) : (
         <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
           {/* SVG Donut */}
-          <div 
+          <div
             style={{ position: "relative", width: "72px", height: "72px", flexShrink: 0 }}
             onMouseEnter={() => setDonutHovered(true)}
             onMouseLeave={() => {
@@ -212,12 +205,12 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
               </defs>
               {/* Back track ring */}
               <circle cx="36" cy="36" r={radius} fill="none" stroke="rgba(255,255,255,0.03)" strokeWidth={strokeWidth} />
-              
+
               {segmentCircles.map((seg, idx) => {
                 const isActive = activeIntervalKey === seg.key;
                 const isAnyActive = activeIntervalKey !== null;
                 const strokeOp = isAnyActive ? (isActive ? 1.0 : 0.25) : 0.85;
-                
+
                 return (
                   <circle
                     key={seg.key}
@@ -241,7 +234,7 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
                 );
               })}
             </svg>
-            
+
             {/* Center Summary details */}
             <div
               style={{
@@ -259,10 +252,10 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
                   const activeSeg = intervals.find(i => i.key === activeIntervalKey);
                   return (
                     <>
-                      <span style={{ fontSize: "10px", fontWeight: 800, color: "#ffffff", fontFamily: "var(--font-mono)" }}>
+                      <span style={{ fontSize: "12px", fontWeight: 800, color: KPI_THEME.textPrimary, fontFamily: KPI_THEME.fontSans, fontVariantNumeric: "tabular-nums" }}>
                         {activeSeg ? `${activeSeg.percentage.toFixed(0)}%` : ""}
                       </span>
-                      <span style={{ fontSize: "6px", color: "var(--muted)", fontWeight: 500, fontFamily: "var(--font-mono)", textTransform: "uppercase" }}>
+                      <span style={{ fontSize: "8px", color: KPI_THEME.textSecondary, fontWeight: 600, fontFamily: KPI_THEME.fontSans, textTransform: "uppercase" }}>
                         {activeSeg ? activeSeg.label : ""}
                       </span>
                     </>
@@ -270,10 +263,10 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
                 })()
               ) : (
                 <>
-                  <span style={{ fontSize: "9px", fontWeight: 800, color: "#ffffff", fontFamily: "var(--font-mono)" }}>
+                  <span style={{ fontSize: "11.5px", fontWeight: 800, color: KPI_THEME.textPrimary, fontFamily: KPI_THEME.fontSans, fontVariantNumeric: "tabular-nums" }}>
                     {formatCompact(totalImpayes)}
                   </span>
-                  <span style={{ fontSize: "6px", color: "var(--muted)", fontWeight: 500, fontFamily: "var(--font-mono)" }}>
+                  <span style={{ fontSize: "8px", color: KPI_THEME.textSecondary, fontWeight: 600, fontFamily: KPI_THEME.fontSans }}>
                     TOTAL
                   </span>
                 </>
@@ -282,11 +275,11 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
           </div>
 
           {/* Legend Grid */}
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "6px" }}>
+          <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "8px" }}>
             {segmentCircles.map((seg) => {
               const isActive = activeIntervalKey === seg.key;
               const isAnyActive = activeIntervalKey !== null;
-              const textOpacity = isAnyActive ? (isActive ? 1.0 : 0.35) : 0.85;
+              const textOpacity = isAnyActive ? (isActive ? 1.0 : 0.45) : 1.0;
 
               return (
                 <div
@@ -295,8 +288,10 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
-                    fontSize: "8px",
-                    fontFamily: "var(--font-mono)",
+                    gap: "6px",
+                    fontSize: "11px",
+                    fontFamily: KPI_THEME.fontSans,
+                    fontVariantNumeric: "tabular-nums",
                     cursor: "pointer",
                     opacity: textOpacity,
                     transition: "opacity 0.2s"
@@ -304,14 +299,14 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
                   onMouseEnter={() => setActiveIntervalKey(seg.key)}
                   onMouseLeave={() => setActiveIntervalKey(null)}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: "5px", minWidth: 0 }}>
-                    <div style={{ width: "6px", height: "6px", borderRadius: "1px", background: seg.color, flexShrink: 0 }} />
-                    <span style={{ color: "var(--muted)", textTransform: "uppercase", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
+                    <div style={{ width: "8px", height: "8px", borderRadius: "2px", background: seg.color, flexShrink: 0 }} />
+                    <span style={{ color: KPI_THEME.textSecondary, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {seg.label}
                     </span>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "4px", flexShrink: 0 }}>
-                    <span style={{ color: "var(--white)", fontWeight: 600 }}>
+                    <span style={{ color: KPI_THEME.textPrimary, fontWeight: 700 }}>
                       {seg.amountFormatted ?? fmt(seg.amount || 0)}
                     </span>
                   </div>

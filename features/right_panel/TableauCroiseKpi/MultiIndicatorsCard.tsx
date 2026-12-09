@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useRef } from "react";
 import { RefreshCw, Info } from "lucide-react";
+import { KPI_THEME } from './kpiCardTheme';
 import { KpiTooltip } from "./KpiTooltip";
 import { useKpis } from "../../../shared/contexts/KpiCacheContext";
 
@@ -145,24 +146,24 @@ export const MultiIndicatorsCard: React.FC<Props> = ({
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span style={{
-                        fontSize: '9px',
-                        fontFamily: 'var(--font-mono)',
-                        fontWeight: 800,
+                        fontSize: '11px',
+                        fontFamily: KPI_THEME.fontSans,
+                        fontWeight: 700,
                         textTransform: 'uppercase',
-                        letterSpacing: '1.5px',
-                        color: '#E2E8F0'
+                        letterSpacing: '0.06em',
+                        color: KPI_THEME.textSecondary
                     }}>
                         VUE MULTI-INDICATEURS
                     </span>
                     <span style={{
-                        fontSize: '9px',
-                        fontWeight: 800,
+                        fontSize: '10px',
+                        fontWeight: 700,
                         color: '#00E5C8',
-                        background: 'rgba(0, 229, 200, 0.15)',
-                        border: '1px solid rgba(0, 229, 200, 0.35)',
-                        padding: '1px 6px',
+                        background: 'rgba(0, 229, 200, 0.16)',
+                        border: '1px solid rgba(0, 229, 200, 0.4)',
+                        padding: '2px 7px',
                         borderRadius: '4px',
-                        letterSpacing: '0.5px'
+                        letterSpacing: '0.05em'
                     }}>
                         VDATA
                     </span>
@@ -246,10 +247,11 @@ export const MultiIndicatorsCard: React.FC<Props> = ({
                             <div>
                                 <div
                                     style={{
-                                        color: "#FFFFFF",
-                                        fontSize: "15px",
+                                        color: KPI_THEME.textPrimary,
+                                        fontSize: "16px",
                                         fontWeight: 800,
-                                        fontFamily: "monospace",
+                                        fontFamily: KPI_THEME.fontSans,
+                                        fontVariantNumeric: "tabular-nums",
                                         marginBottom: "4px",
                                     }}
                                 >

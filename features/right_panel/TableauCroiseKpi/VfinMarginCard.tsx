@@ -5,6 +5,7 @@ import { VfinMarginTooltip } from "./VfinMarginTooltip";
 import { useKpis } from "../../../shared/contexts/KpiCacheContext";
 import { SkeletonLoader } from "@/components/vmind/SkeletonLoader";
 import { resolveKpiCurrency } from "./kpiCurrency";
+import { KPI_THEME, kpiHeaderStyle } from "./kpiCardTheme";
 
 interface VfinMarginCardProps {
   activeAgentId?: string;
@@ -42,6 +43,7 @@ export const VfinMarginCard: React.FC<VfinMarginCardProps> = ({ activeAgentId })
   const margePrecedent = detailsObj.margePrecedent ?? 0;
 
   const loading = loadingByAgent["vfin"] && !toolData.ok;
+  const unavailable = !loading && toolData.ok === false;
   const error = !loading && !toolData.ok && globalError ? globalError : "";
 
   const updateCoords = () => {
@@ -109,14 +111,17 @@ export const VfinMarginCard: React.FC<VfinMarginCardProps> = ({ activeAgentId })
     if (loading || tauxCourant === null) return;
     setAnimProgress(0);
     const duration = 1200;
-    const start = performance.now();
+    let start: number | null = null;
+    let rafId = 0;
     const animate = (now: number) => {
-      const t = Math.min((now - start) / duration, 1);
+      if (start === null) start = now;
+      const t = Math.max(0, Math.min((now - start) / duration, 1));
       const ease = t * (2 - t);
       setAnimProgress(ease);
-      if (t < 1) requestAnimationFrame(animate);
+      if (t < 1) rafId = requestAnimationFrame(animate);
     };
-    requestAnimationFrame(animate);
+    rafId = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(rafId);
   }, [tauxCourant, loading]);
 
   if (activeAgentId !== "VFIN") {
@@ -138,7 +143,7 @@ export const VfinMarginCard: React.FC<VfinMarginCardProps> = ({ activeAgentId })
       onMouseLeave={handleMouseLeave}
     >
       <VfinMarginTooltip
-        visible={hovered}
+        visible={hovered && !unavailable && !error}
         coords={coords}
         tauxCourant={tauxCourant !== null ? tauxCourant * animProgress : null}
         tauxCourantFormatted={tauxCourant !== null ? (tauxCourant * animProgress).toFixed(1) : "0.0"}
@@ -157,18 +162,18 @@ export const VfinMarginCard: React.FC<VfinMarginCardProps> = ({ activeAgentId })
       <div
         style={{
           position: "relative",
-          padding: "16px",
-          backgroundColor: hovered ? "rgba(6, 17, 31, 0.85)" : "rgba(6, 17, 31, 0.7)",
+          padding: "16px 16px 14px",
+          backgroundColor: hovered ? KPI_THEME.cardBgHover : KPI_THEME.cardBg,
           backgroundImage: `
             radial-gradient(${themeColor}08 1px, transparent 0),
             radial-gradient(${themeColor}03 1px, transparent 0)
           `,
           backgroundSize: "12px 12px",
           backgroundPosition: "0 0, 6px 6px",
-          border: hovered ? `1px solid ${themeColor}60` : `1px solid ${themeColor}2b`,
+          border: hovered ? `1px solid ${themeColor}70` : `1px solid ${themeColor}38`,
           borderRadius: "8px",
-          boxShadow: hovered 
-            ? `0 10px 35px rgba(0, 0, 0, 0.55), inset 0 0 16px ${themeColor}15, 0 0 15px ${themeColor}20` 
+          boxShadow: hovered
+            ? `0 10px 35px rgba(0, 0, 0, 0.55), inset 0 0 16px ${themeColor}15, 0 0 15px ${themeColor}20`
             : `0 10px 35px rgba(0, 0, 0, 0.55), inset 0 0 16px ${themeColor}08`,
           transform: hovered ? "translateY(-1px) scale(1.005)" : "none",
           transition: "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
@@ -181,7 +186,7 @@ export const VfinMarginCard: React.FC<VfinMarginCardProps> = ({ activeAgentId })
         <div style={{ position: "absolute", top: 0, right: 0, width: "10px", height: "10px", borderTop: `2px solid ${themeColor}`, borderRight: `2px solid ${themeColor}`, borderRadius: "0 2px 0 0", boxShadow: `0 0 5px ${themeColor}60` }} />
         <div style={{ position: "absolute", bottom: 0, left: 0, width: "10px", height: "10px", borderBottom: `2px solid ${themeColor}`, borderLeft: `2px solid ${themeColor}`, borderRadius: "0 0 0 2px", boxShadow: `0 0 5px ${themeColor}60` }} />
         <div style={{ position: "absolute", bottom: 0, right: 0, width: "10px", height: "10px", borderBottom: `2px solid ${themeColor}`, borderRight: `2px solid ${themeColor}`, borderRadius: "0 0 2px 0", boxShadow: `0 0 5px ${themeColor}60` }} />
-        
+
         {/* scanline top */}
         <div
           style={{
@@ -195,20 +200,7 @@ export const VfinMarginCard: React.FC<VfinMarginCardProps> = ({ activeAgentId })
           }}
         />
 
-        <div
-          style={{
-            fontSize: "9px",
-            color: "var(--muted)",
-            fontFamily: "var(--font-mono)",
-            letterSpacing: "1.5px",
-            textTransform: "uppercase",
-            marginBottom: "12px",
-            fontWeight: 600,
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
+        <div style={kpiHeaderStyle}>
           <span>Marge brute (%)</span>
         </div>
 
@@ -217,20 +209,21 @@ export const VfinMarginCard: React.FC<VfinMarginCardProps> = ({ activeAgentId })
             <SkeletonLoader height="28px" width="50%" />
             <SkeletonLoader height="12px" width="70%" />
           </div>
-        ) : error ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-            <span style={{ color: "var(--red)", fontSize: "9px", fontFamily: "var(--font-mono)" }}>
-              {error}
+        ) : error || unavailable ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "6px 0" }}>
+            <span style={{ color: error ? KPI_THEME.negative : KPI_THEME.warning, fontSize: "11.5px", fontWeight: 600, fontFamily: KPI_THEME.fontSans, lineHeight: 1.4 }}>
+              {error || "Données temporairement indisponibles pour cette période."}
             </span>
             <button
               onClick={() => fetchKpis('vfin', true, 'taux_marge')}
               style={{
                 background: "none",
                 border: "none",
-                color: "var(--cyan)",
+                color: KPI_THEME.info,
                 cursor: "pointer",
-                fontSize: "8px",
-                fontFamily: "var(--font-mono)",
+                fontSize: "11px",
+                fontWeight: 600,
+                fontFamily: KPI_THEME.fontSans,
                 textDecoration: "underline",
                 padding: 0,
                 textAlign: "left",
@@ -245,41 +238,45 @@ export const VfinMarginCard: React.FC<VfinMarginCardProps> = ({ activeAgentId })
             <div>
               <div
                 style={{
-                  color: tauxCourant !== null && tauxCourant < 0 ? "var(--red)" : "var(--white)",
-                  fontSize: "24px",
+                  color: tauxCourant !== null && tauxCourant < 0 ? KPI_THEME.negative : KPI_THEME.textPrimary,
+                  fontSize: "26px",
                   fontWeight: 800,
-                  marginBottom: "2px",
-                  lineHeight: 1,
-                  fontFamily: "var(--font-body)",
+                  marginBottom: "4px",
+                  lineHeight: 1.05,
+                  letterSpacing: "-0.02em",
+                  fontFamily: KPI_THEME.fontSans,
+                  fontVariantNumeric: "tabular-nums",
                   display: "flex",
                   alignItems: "baseline",
                   gap: "4px",
                 }}
               >
                 <span>{tauxCourant !== null ? ((tauxCourant * animProgress).toFixed(1)) : "0.0"}</span>
-                <span style={{ fontSize: "14px", color: "var(--muted)", fontWeight: 600 }}>%</span>
+                <span style={{ fontSize: "14px", color: KPI_THEME.textSecondary, fontWeight: 700 }}>%</span>
               </div>
 
               {/* Evolution vs prev month */}
               {ecartTaux !== null && (
                 <div
                   style={{
-                    fontSize: "9px",
-                    fontFamily: "var(--font-mono)",
-                    color: "rgba(255, 255, 255, 0.4)",
+                    fontSize: "11px",
+                    fontFamily: KPI_THEME.fontSans,
+                    fontVariantNumeric: "tabular-nums",
+                    color: KPI_THEME.textSecondary,
                     marginTop: "6px",
                     display: "flex",
+                    flexWrap: "wrap",
                     alignItems: "center",
                     gap: "4px",
                   }}
                 >
-                  <span>vs même période N-1 :</span>
-                  <span style={{ color: tauxPrecedent !== null && tauxPrecedent < 0 ? "var(--red)" : "var(--white)", fontWeight: 600 }}>
+                  <span>vs N-1 :</span>
+                  <span style={{ color: tauxPrecedent !== null && tauxPrecedent < 0 ? KPI_THEME.negative : KPI_THEME.textPrimary, fontWeight: 700 }}>
                     {tauxPrecedent !== null ? ((tauxPrecedent * animProgress).toFixed(1)) : "0.0"}%
                   </span>
                   {(() => {
                     const isUp = ecartTaux >= 0;
-                    const color = isUp ? "var(--green)" : "var(--red)";
+                    const color = isUp ? KPI_THEME.positive : KPI_THEME.negative;
                     const sign = isUp ? "▲ +" : "▼ ";
                     const animEcart = ecartTaux * animProgress;
                     return (
@@ -293,11 +290,11 @@ export const VfinMarginCard: React.FC<VfinMarginCardProps> = ({ activeAgentId })
             </div>
 
             {/* Divider line */}
-            <div style={{ height: "1px", backgroundColor: "rgba(255,255,255,0.06)", margin: "4px 0" }} />
+            <div style={{ height: "1px", backgroundColor: KPI_THEME.divider, margin: "2px 0" }} />
 
             {/* Sub-label */}
-            <div style={{ fontSize: "8px", color: "var(--muted)", fontFamily: "var(--font-mono)" }}>
-              RATIO DE MARGE BRUTE TOTALE SUR CHIFFRE D'AFFAIRES
+            <div style={{ fontSize: "10px", fontWeight: 600, color: KPI_THEME.textMuted, fontFamily: KPI_THEME.fontSans, letterSpacing: "0.02em" }}>
+              Ratio de marge brute totale sur chiffre d&apos;affaires
             </div>
           </div>
         )}

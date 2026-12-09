@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useKpis } from "../../../shared/contexts/KpiCacheContext";
 import { SkeletonLoader } from "@/components/vmind/SkeletonLoader";
 import { resolveKpiCurrency } from "./kpiCurrency";
+import { KPI_THEME, kpiHeaderStyle, kpiEmptyStyle } from "./kpiCardTheme";
 
 interface TrendDataPoint {
   annee: number;
@@ -39,6 +40,7 @@ export const VfinSixMonthChartCard: React.FC<VfinSixMonthChartCardProps> = ({ ac
   }));
 
   const loading = loadingByAgent["vfin"] && !toolData.ok;
+  const unavailable = !loading && toolData.ok === false;
   const error = !loading && !toolData.ok && globalError ? globalError : "";
 
   if (activeAgentId !== "VFIN") {
@@ -75,8 +77,8 @@ export const VfinSixMonthChartCard: React.FC<VfinSixMonthChartCardProps> = ({ ac
 
   const yBaseline = paddingY + plotHeight - (((0 - minVal) / valRange) * plotHeight);
 
-  const caLinePath = points.length > 0 
-    ? points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.yCa.toFixed(1)}`).join(' ') 
+  const caLinePath = points.length > 0
+    ? points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.yCa.toFixed(1)}`).join(' ')
     : '';
 
   const margeLinePath = points.length > 0
@@ -91,18 +93,18 @@ export const VfinSixMonthChartCard: React.FC<VfinSixMonthChartCardProps> = ({ ac
         position: "relative",
         marginTop: "16px",
         overflow: "hidden",
-        padding: "16px",
-        backgroundColor: cardHovered ? "rgba(6, 17, 31, 0.85)" : "rgba(6, 17, 31, 0.7)",
+        padding: "16px 16px 14px",
+        backgroundColor: cardHovered ? KPI_THEME.cardBgHover : KPI_THEME.cardBg,
         backgroundImage: `
           radial-gradient(${themeColor}08 1px, transparent 0),
           radial-gradient(${themeColor}03 1px, transparent 0)
         `,
         backgroundSize: "12px 12px",
         backgroundPosition: "0 0, 6px 6px",
-        border: cardHovered ? `1px solid ${themeColor}60` : `1px solid ${themeColor}2b`,
+        border: cardHovered ? `1px solid ${themeColor}70` : `1px solid ${themeColor}38`,
         borderRadius: "8px",
-        boxShadow: cardHovered 
-          ? `0 10px 35px rgba(0, 0, 0, 0.55), inset 0 0 16px ${themeColor}15, 0 0 15px ${themeColor}20` 
+        boxShadow: cardHovered
+          ? `0 10px 35px rgba(0, 0, 0, 0.55), inset 0 0 16px ${themeColor}15, 0 0 15px ${themeColor}20`
           : `0 10px 35px rgba(0, 0, 0, 0.55), inset 0 0 16px ${themeColor}08`,
         transform: cardHovered ? "translateY(-1px) scale(1.005)" : "none",
         transition: "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
@@ -114,7 +116,7 @@ export const VfinSixMonthChartCard: React.FC<VfinSixMonthChartCardProps> = ({ ac
       <div style={{ position: "absolute", top: 0, right: 0, width: "10px", height: "10px", borderTop: `2px solid ${themeColor}`, borderRight: `2px solid ${themeColor}`, borderRadius: "0 2px 0 0", boxShadow: `0 0 5px ${themeColor}60` }} />
       <div style={{ position: "absolute", bottom: 0, left: 0, width: "10px", height: "10px", borderBottom: `2px solid ${themeColor}`, borderLeft: `2px solid ${themeColor}`, borderRadius: "0 0 0 2px", boxShadow: `0 0 5px ${themeColor}60` }} />
       <div style={{ position: "absolute", bottom: 0, right: 0, width: "10px", height: "10px", borderBottom: `2px solid ${themeColor}`, borderRight: `2px solid ${themeColor}`, borderRadius: "0 0 2px 0", boxShadow: `0 0 5px ${themeColor}60` }} />
-      
+
       {/* linear top scanline */}
       <div
         style={{
@@ -128,21 +130,8 @@ export const VfinSixMonthChartCard: React.FC<VfinSixMonthChartCardProps> = ({ ac
         }}
       />
 
-      <div
-        style={{
-          fontSize: "9px",
-          color: "var(--muted)",
-          fontFamily: "var(--font-mono)",
-          letterSpacing: "1.5px",
-          textTransform: "uppercase",
-          marginBottom: "12px",
-          fontWeight: 600,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-      >
-        <span>Évolution CA & Marge</span>
+      <div style={kpiHeaderStyle}>
+        <span>Évolution CA &amp; Marge</span>
       </div>
 
       {loading ? (
@@ -150,20 +139,21 @@ export const VfinSixMonthChartCard: React.FC<VfinSixMonthChartCardProps> = ({ ac
           <SkeletonLoader height="40px" width="100%" />
           <SkeletonLoader height="12px" width="60%" />
         </div>
-      ) : error ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-          <span style={{ color: "var(--red)", fontSize: "9px", fontFamily: "var(--font-mono)" }}>
-            {error}
+      ) : error || unavailable ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "6px 0" }}>
+          <span style={{ color: error ? KPI_THEME.negative : KPI_THEME.warning, fontSize: "11.5px", fontWeight: 600, fontFamily: KPI_THEME.fontSans, lineHeight: 1.4 }}>
+            {error || "Données temporairement indisponibles pour cette période."}
           </span>
           <button
             onClick={() => fetchKpis('vfin', true, 'evolution_ca')}
             style={{
               background: "none",
               border: "none",
-              color: "var(--cyan)",
+              color: KPI_THEME.info,
               cursor: "pointer",
-              fontSize: "8px",
-              fontFamily: "var(--font-mono)",
+              fontSize: "11px",
+              fontWeight: 600,
+              fontFamily: KPI_THEME.fontSans,
               textDecoration: "underline",
               padding: 0,
               textAlign: "left",
@@ -173,44 +163,45 @@ export const VfinSixMonthChartCard: React.FC<VfinSixMonthChartCardProps> = ({ ac
           </button>
         </div>
       ) : data.length === 0 ? (
-        <div style={{ fontSize: "9px", fontFamily: "var(--font-mono)", color: "var(--muted)", fontStyle: "italic" }}>
+        <div style={kpiEmptyStyle}>
           Aucune donnée disponible
         </div>
       ) : (
         <div style={{ position: "relative" }}>
           {/* Custom HTML Premium Tooltip */}
           {hoveredIndex !== null && points[hoveredIndex] && (
-            <div 
+            <div
               style={{
                 position: 'absolute',
-                left: `${Math.max(10, Math.min(cardWidth - 140, points[hoveredIndex].x - 65))}px`,
-                top: `${points[hoveredIndex].yCa - 42}px`,
-                background: 'rgba(10, 24, 40, 0.95)',
+                left: `${Math.max(10, Math.min(cardWidth - 150, points[hoveredIndex].x - 70))}px`,
+                top: `${points[hoveredIndex].yCa - 48}px`,
+                background: 'rgba(7, 19, 36, 0.98)',
                 border: `1px solid ${themeColor}`,
-                boxShadow: `0 0 12px ${themeColor}40`,
-                borderRadius: '4px',
-                padding: '4px 8px',
-                fontSize: '8px',
-                fontFamily: 'var(--font-mono)',
-                color: 'var(--white)',
+                boxShadow: `0 6px 20px rgba(0, 0, 0, 0.6), 0 0 12px ${themeColor}40`,
+                borderRadius: '6px',
+                padding: '6px 10px',
+                fontSize: '10.5px',
+                fontFamily: KPI_THEME.fontSans,
+                fontVariantNumeric: 'tabular-nums',
+                color: KPI_THEME.textPrimary,
                 pointerEvents: 'none',
                 zIndex: 10,
                 whiteSpace: 'nowrap',
                 transition: 'all 0.15s ease',
-                backdropFilter: 'blur(4px)',
+                backdropFilter: 'blur(6px)',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '2px',
+                gap: '3px',
               }}
             >
               <div>
-                <strong style={{ color: 'var(--white)' }}>{points[hoveredIndex].label}</strong>
+                <strong style={{ color: KPI_THEME.textPrimary }}>{points[hoveredIndex].label}</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--muted)' }}>CA :</span> <strong style={{ color: themeColor }}>{points[hoveredIndex].ca.toLocaleString("fr-TN", { maximumFractionDigits: 0 })}</strong>{currency ? ` ${currency}` : ""}
+                <span style={{ color: KPI_THEME.textSecondary }}>CA :</span> <strong style={{ color: KPI_THEME.positive }}>{points[hoveredIndex].ca.toLocaleString("fr-TN", { maximumFractionDigits: 0 })}</strong>{currency ? ` ${currency}` : ""}
               </div>
               <div>
-                <span style={{ color: 'var(--muted)' }}>Marge :</span> <strong style={{ color: '#ff7a00' }}>{points[hoveredIndex].marge.toLocaleString("fr-TN", { maximumFractionDigits: 0 })}</strong>{currency ? ` ${currency}` : ""}
+                <span style={{ color: KPI_THEME.textSecondary }}>Marge :</span> <strong style={{ color: '#FB923C' }}>{points[hoveredIndex].marge.toLocaleString("fr-TN", { maximumFractionDigits: 0 })}</strong>{currency ? ` ${currency}` : ""}
               </div>
             </div>
           )}
@@ -233,37 +224,37 @@ export const VfinSixMonthChartCard: React.FC<VfinSixMonthChartCardProps> = ({ ac
 
             {/* Zero Baseline Line (Dashed) */}
             {minVal < 0 && (
-              <line 
-                x1={paddingX} 
-                y1={yBaseline} 
-                x2={cardWidth - paddingX} 
-                y2={yBaseline} 
-                stroke="rgba(255,255,255,0.18)" 
-                strokeDasharray="3 3" 
-                strokeWidth="0.8" 
+              <line
+                x1={paddingX}
+                y1={yBaseline}
+                x2={cardWidth - paddingX}
+                y2={yBaseline}
+                stroke="rgba(255,255,255,0.18)"
+                strokeDasharray="3 3"
+                strokeWidth="0.8"
               />
             )}
 
             {/* Hover Vertical Guide Line */}
             {hoveredIndex !== null && points[hoveredIndex] && (
-              <line 
-                x1={points[hoveredIndex].x} 
-                y1={paddingY} 
-                x2={points[hoveredIndex].x} 
-                y2={chartHeight - paddingY} 
-                stroke="rgba(255,255,255,0.15)" 
-                strokeDasharray="2 2" 
+              <line
+                x1={points[hoveredIndex].x}
+                y1={paddingY}
+                x2={points[hoveredIndex].x}
+                y2={chartHeight - paddingY}
+                stroke="rgba(255,255,255,0.15)"
+                strokeDasharray="2 2"
                 strokeWidth="1"
               />
             )}
 
             {/* Marge Path Line (Neon Orange) - Drawn first (under) */}
             {margeLinePath && (
-              <path 
-                d={margeLinePath} 
-                fill="none" 
-                stroke="#ff7a00" 
-                strokeWidth="1.5" 
+              <path
+                d={margeLinePath}
+                fill="none"
+                stroke="#ff7a00"
+                strokeWidth="1.5"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
@@ -271,12 +262,12 @@ export const VfinSixMonthChartCard: React.FC<VfinSixMonthChartCardProps> = ({ ac
 
             {/* CA Path Line (Green) - Drawn second (on top) */}
             {caLinePath && (
-              <path 
-                d={caLinePath} 
-                fill="none" 
-                stroke={themeColor} 
-                strokeWidth="1.8" 
-                filter="url(#vfin-neon-glow)" 
+              <path
+                d={caLinePath}
+                fill="none"
+                stroke={themeColor}
+                strokeWidth="1.8"
+                filter="url(#vfin-neon-glow)"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
@@ -329,19 +320,19 @@ export const VfinSixMonthChartCard: React.FC<VfinSixMonthChartCardProps> = ({ ac
           </svg>
 
           {/* Legend indicator badges */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "7px", fontFamily: "var(--font-mono)", marginTop: "4px" }}>
-            <div style={{ display: "flex", gap: "10px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "9.5px", fontWeight: 600, fontFamily: KPI_THEME.fontSans, marginTop: "6px" }}>
+            <div style={{ display: "flex", gap: "12px" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                <div style={{ width: "6px", height: "1.5px", backgroundColor: themeColor }} />
-                <span style={{ color: "var(--muted)", textTransform: "uppercase" }}>CA</span>
+                <div style={{ width: "8px", height: "2px", backgroundColor: themeColor }} />
+                <span style={{ color: KPI_THEME.textSecondary }}>CA</span>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                <div style={{ width: "6px", height: "1.5px", backgroundColor: "#ff7a00" }} />
-                <span style={{ color: "var(--muted)", textTransform: "uppercase" }}>Marge</span>
+                <div style={{ width: "8px", height: "2px", backgroundColor: "#FB923C" }} />
+                <span style={{ color: KPI_THEME.textSecondary }}>Marge</span>
               </div>
             </div>
-            
-            <div style={{ color: "rgba(255,255,255,0.3)" }}>
+
+            <div style={{ color: KPI_THEME.textMuted, fontVariantNumeric: "tabular-nums" }}>
               {getShortLabel(data[0].label)} → {getShortLabel(data[data.length - 1].label)}
             </div>
           </div>

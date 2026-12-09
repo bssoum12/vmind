@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { RefreshCw, TrendingUp, TrendingDown, BarChart2 } from 'lucide-react';
 import { useKpis } from '../../shared/contexts/KpiCacheContext';
 import { AnimatedNumber } from './TableauCroiseKpi/AnimatedNumber';
+import { KPI_THEME } from './TableauCroiseKpi/kpiCardTheme';
 
 interface ChartDataPoint {
   label: string;
@@ -150,24 +151,24 @@ export const VolumeLineChart: React.FC<VolumeLineChartProps> = ({ activeAgentId 
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span style={{
-            fontSize: '9px',
-            fontFamily: 'var(--font-mono)',
-            fontWeight: 800,
+            fontSize: '11px',
+            fontFamily: KPI_THEME.fontSans,
+            fontWeight: 700,
             textTransform: 'uppercase',
-            letterSpacing: '1.5px',
-            color: '#E2E8F0'
+            letterSpacing: '0.06em',
+            color: KPI_THEME.textSecondary
           }}>
             VOLUME DOSSIERS
           </span>
           <span style={{
-            fontSize: '9px',
-            fontWeight: 800,
+            fontSize: '10px',
+            fontWeight: 700,
             color: '#00E5C8',
-            background: 'rgba(0, 229, 200, 0.15)',
-            border: '1px solid rgba(0, 229, 200, 0.35)',
-            padding: '1px 6px',
+            background: 'rgba(0, 229, 200, 0.16)',
+            border: '1px solid rgba(0, 229, 200, 0.4)',
+            padding: '2px 7px',
             borderRadius: '4px',
-            letterSpacing: '0.5px'
+            letterSpacing: '0.05em'
           }}>
             VDATA
           </span>
@@ -231,12 +232,12 @@ export const VolumeLineChart: React.FC<VolumeLineChartProps> = ({ activeAgentId 
           padding: '14px 16px',
           transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
         }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "10px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "10px", gap: "8px" }}>
             <div>
-              <div style={{ fontSize: '9px', color: '#64748B', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, marginBottom: '2px' }}>
+              <div style={{ fontSize: '10px', color: KPI_THEME.textMuted, textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 700, marginBottom: '4px' }}>
                 TOTAL DOSSIERS TRAITÉS
               </div>
-              <div style={{ fontSize: "20px", fontWeight: 900, color: "#FFFFFF", fontFamily: "monospace", lineHeight: 1.1 }}>
+              <div style={{ fontSize: "22px", fontWeight: 800, color: KPI_THEME.textPrimary, fontFamily: KPI_THEME.fontSans, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em", lineHeight: 1.1 }}>
                 {totalDossiersCurrent !== 0 ? (
                   <AnimatedNumber value={totalDossiersCurrent} formatter={(v) => `${Math.round(v)} dossiers`} />
                 ) : (
@@ -247,17 +248,19 @@ export const VolumeLineChart: React.FC<VolumeLineChartProps> = ({ activeAgentId 
 
             {totalDossiersCurrent !== 0 && totalDossiersPrev !== null && (
               <div style={{
-                fontSize: "9px",
-                fontFamily: "var(--font-mono)",
-                color: isPositiveVsPrev ? '#10B981' : '#FF4757',
+                fontSize: "10.5px",
+                fontFamily: KPI_THEME.fontSans,
+                fontVariantNumeric: "tabular-nums",
+                color: isPositiveVsPrev ? KPI_THEME.positive : KPI_THEME.negative,
                 fontWeight: 700,
                 display: 'flex',
                 alignItems: 'center',
                 gap: '3px',
-                background: isPositiveVsPrev ? 'rgba(16, 185, 129, 0.12)' : 'rgba(255, 71, 87, 0.12)',
-                border: isPositiveVsPrev ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(255, 71, 87, 0.3)',
-                padding: '2px 6px',
-                borderRadius: '4px'
+                background: isPositiveVsPrev ? 'rgba(52, 211, 153, 0.14)' : 'rgba(255, 107, 122, 0.14)',
+                border: isPositiveVsPrev ? '1px solid rgba(52, 211, 153, 0.38)' : '1px solid rgba(255, 107, 122, 0.38)',
+                padding: '3px 7px',
+                borderRadius: '5px',
+                flexShrink: 0
               }}>
                 {isPositiveVsPrev ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
                 <span>{isPositiveVsPrev ? '+' : '-'}{diffPctVsPrev.toFixed(1)}% vs {prevYear}</span>
@@ -282,17 +285,18 @@ export const VolumeLineChart: React.FC<VolumeLineChartProps> = ({ activeAgentId 
                     border: '1px solid #00f0ff',
                     boxShadow: '0 0 12px rgba(0, 240, 255, 0.3)',
                     borderRadius: '6px',
-                    padding: '3px 8px',
-                    fontSize: '9px',
-                    fontFamily: 'var(--font-mono)',
-                    color: '#fff',
+                    padding: '5px 9px',
+                    fontSize: '10.5px',
+                    fontFamily: KPI_THEME.fontSans,
+                    fontVariantNumeric: 'tabular-nums',
+                    color: KPI_THEME.textPrimary,
                     pointerEvents: 'none',
                     zIndex: 10,
                     whiteSpace: 'nowrap',
                     backdropFilter: 'blur(8px)',
                   }}
                 >
-                  <span style={{ color: '#94A3B8' }}>{points[hoveredIndex].label}</span> : <strong style={{ color: '#00f0ff' }}>{points[hoveredIndex].value}</strong> dossiers
+                  <span style={{ color: KPI_THEME.textSecondary }}>{points[hoveredIndex].label}</span> : <strong style={{ color: '#00f0ff' }}>{points[hoveredIndex].value}</strong> dossiers
                 </div>
               )}
 
@@ -374,7 +378,7 @@ export const VolumeLineChart: React.FC<VolumeLineChartProps> = ({ activeAgentId 
               </svg>
 
               {/* X-axis Labels */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '8px', color: '#64748B', fontFamily: 'var(--font-mono)', marginTop: '4px', padding: `0 ${paddingX}px` }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', fontWeight: 600, color: KPI_THEME.textMuted, fontFamily: KPI_THEME.fontSans, marginTop: '6px', padding: `0 ${paddingX}px` }}>
                 <span>{chartDataPoints.length > 0 ? getShortLabel(chartDataPoints[0].label) : ''}</span>
                 <span>{chartDataPoints.length > 0 ? getShortLabel(chartDataPoints[Math.floor(chartDataPoints.length / 2)].label) : ''}</span>
                 <span style={{ color: '#00f0ff', fontWeight: 700 }}>{chartDataPoints.length > 0 ? `${getShortLabel(chartDataPoints[chartDataPoints.length - 1].label)} ●` : ''}</span>
