@@ -44,33 +44,33 @@ const SECTIONS: { g: string; items: SectionDef[] }[] = [
     { k: 'ontime', t: 'Livraisons à l\'heure', d: 'Part des commandes reçues pendant la période au plus tard à la date prévue', on: false,
       rep: 'Le nombre de commandes reçues sur la période, la part reçue à l\'heure et les fournisseurs les moins ponctuels. Alimente la tuile « Livrées à l\'heure » et l\'alerte de ponctualité.', ex: '37 commandes reçues à l\'heure sur 44, soit 84,1 %.' },
     { k: 'pending', t: 'Commandes en attente de réception', d: 'Commandes passées, pas encore reçues et pas encore en retard', on: true,
-      rep: 'Le nombre de commandes attendues et leur montant total. Alimente la tuile « En attente de réception ».', ex: '17 commandes attendues pour 96 200 TND.' },
+      rep: 'Le nombre de commandes attendues et leur montant total. Alimente la tuile « En attente de réception ».', ex: '17 commandes attendues pour 96 200 dinars.' },
   ] },
   { g: 'Dépenses', items: [
     { k: 'spend', t: 'Dépenses de la période', d: 'Factures d\'achat hors taxes, avoirs déduits, et leurs comparaisons', on: true,
-      rep: 'Le total de la période et les comparaisons choisies à l\'étape 1. Alimente la tuile « Dépenses hors taxes » et les alertes de hausse.', ex: '962 000 TND, soit +14,8 % par rapport à la période précédente.' },
+      rep: 'Le total de la période et les comparaisons choisies à l\'étape 1. Alimente la tuile « Dépenses hors taxes » et les alertes de hausse.', ex: '962 000 dinars, soit +14,8 % par rapport à la période précédente.' },
     { k: 'trend', t: 'Tendance des dépenses', d: 'Évolution sur les 6 derniers mois', on: true,
       rep: 'Un graphique en barres des 6 derniers mois, le dernier mis en avant.', ex: 'Six barres, le dernier mois au plus haut.' },
     { k: 'topsup', t: 'Principaux fournisseurs', d: 'Fournisseurs qui pèsent le plus dans les dépenses, et leur évolution', on: true,
-      rep: 'Un tableau des fournisseurs : dépenses, part du total, évolution. Le nombre de fournisseurs cités se règle à l\'étape 2. Sert aussi à l\'alerte de dépendance.', ex: 'Compagnie maritime A : 318 000 TND, 33 % des dépenses, +24,2 %.' },
+      rep: 'Un tableau des fournisseurs : dépenses, part du total, évolution. Le nombre de fournisseurs cités se règle à l\'étape 2. Sert aussi à l\'alerte de dépendance.', ex: 'Compagnie maritime A : 318 000 dinars, 33 % des dépenses, +24,2 %.' },
     { k: 'cat', t: 'Dépenses par catégorie', d: 'Répartition par catégorie de dépense (fret, manutention, transport…)', on: true,
-      rep: 'Un tableau des catégories de dépense avec leur montant et leur part.', ex: 'Fret maritime : 402 000 TND, 42 %.' },
+      rep: 'Un tableau des catégories de dépense avec leur montant et leur part.', ex: 'Fret maritime : 402 000 dinars, 42 %.' },
     { k: 'fx', t: 'Achats en devises', d: 'Factures en euros, dollars et autres devises, avec leur montant d\'origine', on: false,
       rep: 'Un tableau par devise, montants dans la devise d\'origine de la facture.', ex: '68 400 euros et 41 200 dollars.' },
   ] },
   { g: 'Dettes fournisseurs', items: [
     { k: 'debt', t: 'Dettes fournisseurs', d: 'Facturé, payé, reste à payer, montant en retard de paiement', on: true,
-      rep: 'Facturé, payé, reste à payer et part en retard, puis les fournisseurs en alerte de paiement. Alimente la tuile « Retard de paiement » et l\'action « Régler en priorité ».', ex: '241 800 TND restant à payer, dont 62 300 TND en retard.' },
+      rep: 'Facturé, payé, reste à payer et part en retard, puis les fournisseurs en alerte de paiement. Alimente la tuile « Retard de paiement » et l\'action « Régler en priorité ».', ex: '241 800 dinars restant à payer, dont 62 300 dinars en retard.' },
   ] },
   { g: 'Factures à traiter', items: [
     { k: 'disputed', t: 'Factures contestées', d: 'Factures fournisseurs en litige, par fournisseur', on: true,
-      rep: 'Un tableau des factures contestées par fournisseur, avec le montant. Alimente la tuile « Factures à traiter » et l\'action « Clore les litiges ».', ex: 'Compagnie maritime A : 1 facture, 14 200 TND.' },
+      rep: 'Un tableau des factures contestées par fournisseur, avec le montant. Alimente la tuile « Factures à traiter » et l\'action « Clore les litiges ».', ex: 'Compagnie maritime A : 1 facture, 14 200 dinars.' },
     { k: 'missing', t: 'Factures non parvenues', d: 'Factures enregistrées dont l\'original n\'est pas encore reçu', on: true,
-      rep: 'Un tableau des factures non parvenues par fournisseur. Alimente la tuile « Factures à traiter ».', ex: 'Agent portuaire F : 1 facture, 3 400 TND.' },
+      rep: 'Un tableau des factures non parvenues par fournisseur. Alimente la tuile « Factures à traiter ».', ex: 'Agent portuaire F : 1 facture, 3 400 dinars.' },
     { k: 'notbooked', t: 'Factures non comptabilisées', d: 'Factures de la période pas encore passées en comptabilité, par fournisseur', on: false,
-      rep: 'Le nombre et le montant des factures de la période pas encore comptabilisées, par fournisseur. Déclenche l\'alerte « Factures non comptabilisées ».', ex: '9 factures pour 57 800 TND, dont 6 chez la Compagnie maritime A.' },
+      rep: 'Le nombre et le montant des factures de la période pas encore comptabilisées, par fournisseur. Déclenche l\'alerte « Factures non comptabilisées ».', ex: '9 factures pour 57 800 dinars, dont 6 chez la Compagnie maritime A.' },
     { k: 'disb', t: 'Débours de la période', d: 'Frais payés pour le compte des clients, par dossier, à vérifier avant facturation client', on: false,
-      rep: 'Le nombre de débours, leur montant et les dossiers concernés, avec un rappel de vérification.', ex: '23 débours pour 46 900 TND sur 14 dossiers.' },
+      rep: 'Le nombre de débours, leur montant et les dossiers concernés, avec un rappel de vérification.', ex: '23 débours pour 46 900 dinars sur 14 dossiers.' },
   ] },
 ];
 const ALLSEC: SectionDef[] = SECTIONS.flatMap(g => g.items);
@@ -84,16 +84,16 @@ const FIELD_GUIDE: Record<string, GuideEntry> = {
   redlate: { t: 'Retard grave', how: 'Tapez un nombre de jours, de 1 à 365. Exemple : avec 30, l\'alerte « Retard de livraison » passe du orange au rouge dès qu\'une commande a 30 jours de retard ou plus.', rep: 'Couleur de l\'alerte « Retard de livraison » et de la tuile « Commandes en retard ».', blk: 'late' },
   base: { t: 'Base des montants', how: 'Hors taxes si votre société récupère la TVA (cas le plus courant), toutes taxes comprises sinon. Le choix s\'applique aux commandes et aux dépenses.', rep: 'Montants des commandes et des dépenses, et libellé de la tuile « Dépenses ». La balance fournisseurs n\'est pas concernée.', blk: 'meta' },
   ontime: { t: 'Taux de livraison à l\'heure attendu', how: 'Tapez un pourcentage, de 1 à 100. Exemple : 90 veut dire au moins 36 commandes à l\'heure sur 40 reçues.', rep: 'En dessous de ce taux, la tuile « Livrées à l\'heure » passe en rouge et une alerte est envoyée.', blk: 'ontime' },
-  thprev: { t: 'Hausse par rapport à la période précédente', how: 'Tapez un pourcentage. Exemple : 15 signale un fournisseur passé de 100 000 à 116 000 TND.', rep: 'Alertes de hausse, colonne « Évolution » des principaux fournisseurs, couleur de la tuile des dépenses.', blk: 'spend' },
+  thprev: { t: 'Hausse par rapport à la période précédente', how: 'Tapez un pourcentage. Exemple : 15 signale un fournisseur passé de 100 000 à 116 000 dinars.', rep: 'Alertes de hausse, colonne « Évolution » des principaux fournisseurs, couleur de la tuile des dépenses.', blk: 'spend' },
   thyear: { t: 'Hausse par rapport à l\'an dernier', how: 'Tapez un pourcentage. Utile pour le fret, qui varie avec les saisons.', rep: 'Alerte de hausse par rapport à l\'an dernier, visible si cette comparaison est choisie à l\'étape 1.', blk: 'spend' },
   conc: { t: 'Part maximale d\'un fournisseur', how: 'Tapez un pourcentage, ou laissez vide pour ne pas surveiller. Exemple : avec 30, un fournisseur à 33 % des dépenses est signalé.', rep: 'Alerte de dépendance et action « Consulter un deuxième fournisseur ».', blk: 'topsup' },
   erpalert: { t: 'Alerte de paiement de l\'ERP', how: 'Laissez activé pour reprendre les fournisseurs que votre ERP classe déjà en alerte de paiement (ÉLEVÉ ou CRITIQUE).', rep: 'Ligne sous la section « Dettes fournisseurs », alerte rouge et action « Régler en priorité ».', blk: 'debt' },
-  thlate: { t: 'Retard de paiement par fournisseur', how: 'Tapez un montant en TND, ou laissez vide. Exemple : 10 000 signale un fournisseur à qui on doit 12 400 TND en retard.', rep: 'Alerte rouge dans la liste des alertes.', blk: 'alerts' },
+  thlate: { t: 'Retard de paiement par fournisseur', how: 'Tapez un montant en dinars, ou laissez vide. Exemple : 10 000 signale un fournisseur à qui on doit 12 400 dinars en retard.', rep: 'Alerte rouge dans la liste des alertes.', blk: 'alerts' },
   topn: { t: 'Fournisseurs mis en avant', how: 'Tapez un nombre de 1 à 20. Exemple : avec 5, l\'email cite les 5 fournisseurs les plus en retard de livraison, les 5 qui pèsent le plus dans les dépenses, les 5 avec le plus de retard de paiement.', rep: 'Fournisseurs cités dans chaque section de l\'email. Le fichier Excel joint, s\'il est activé, donne la liste complète.', blk: 'topsup' },
   dates: { t: 'Dates au choix', how: 'Choisissez le premier et le dernier jour analysés. « Au » ne peut pas dépasser la veille ; la période dure 2 ans au plus. Exemple : du 1er janvier au 31 mars 2026 pour le premier trimestre.', rep: 'Ces dates sont fixes : chaque email montre la même période. La comparaison se fait avec le même nombre de jours juste avant, ou les mêmes dates l\'an dernier.', blk: 'spend' },
   excel: { t: 'Fichier Excel joint', how: 'Laissez activé pour recevoir aussi le rapport en fichier Excel : un onglet Synthèse (chiffres clés, alertes, actions), un onglet par section avec la liste complète des fournisseurs (50 au plus), et un onglet Informations.', rep: 'Pièce jointe « Rapport Achats … .xlsx » de l\'email.', blk: 'meta' },
-  objspend: { t: 'Objectif de dépenses', how: 'Tapez un montant en TND, ou laissez vide. Exemple : 900 000.', rep: 'Ligne « atteint » ou « non atteint » dans la section « Objectifs ».', blk: 'objectives' },
-  objlate: { t: 'Objectif de dettes en retard', how: 'Tapez un montant en TND, ou laissez vide. Exemple : 50 000.', rep: 'Ligne « atteint » ou « non atteint » dans la section « Objectifs ».', blk: 'objectives' },
+  objspend: { t: 'Objectif de dépenses', how: 'Tapez un montant en dinars, ou laissez vide. Exemple : 900 000.', rep: 'Ligne « atteint » ou « non atteint » dans la section « Objectifs ».', blk: 'objectives' },
+  objlate: { t: 'Objectif de dettes en retard', how: 'Tapez un montant en dinars, ou laissez vide. Exemple : 50 000.', rep: 'Ligne « atteint » ou « non atteint » dans la section « Objectifs ».', blk: 'objectives' },
   objontime: { t: 'Objectif de livraisons à l\'heure', how: 'Tapez un pourcentage, ou laissez vide. Exemple : 95.', rep: 'Ligne « atteint » ou « non atteint » dans la section « Objectifs ».', blk: 'objectives' },
   to: { t: 'Destinataire principal', how: 'Tapez l\'adresse puis cliquez sur « Ajouter » ou appuyez sur Entrée. Vous pouvez en ajouter plusieurs ; une croix retire une adresse.', rep: 'Champ « À » de l\'email.', blk: 'meta' },
   cc: { t: 'Copie', how: 'Même saisie que pour « À ». Exemple : le directeur financier, pour suivre les dettes fournisseurs.', rep: 'Mention « copie » sous l\'expéditeur.', blk: 'meta' },
@@ -397,7 +397,7 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
     if (secOn.spend) {
       if (showPrev && val('thprev') !== null) a.push(`Dépenses en hausse d'au moins ${val('thprev')} % par rapport à la période précédente`);
       if (showYear && val('thyear') !== null) a.push(`Dépenses en hausse d'au moins ${val('thyear')} % par rapport à la même période de l'an dernier`);
-      if (val('objspend') !== null) a.push(`Dépenses au-dessus de l'objectif de ${nf(val('objspend') as number)} TND`);
+      if (val('objspend') !== null) a.push(`Dépenses au-dessus de l'objectif de ${nf(val('objspend') as number)} dinars`);
     }
     if (secOn.topsup) {
       if (conc !== null) a.push(`Premier fournisseur au-delà de ${conc} % des dépenses`);
@@ -405,8 +405,8 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
     }
     if (secOn.debt) {
       if (erpAlert) a.push('Fournisseurs en alerte de paiement dans l\'ERP (CRITIQUE ou ÉLEVÉ)');
-      if (thLate !== null) a.push(`Fournisseurs avec au moins ${nf(thLate)} TND en retard de paiement`);
-      if (val('objlate') !== null) a.push(`Dettes en retard au-dessus de l'objectif de ${nf(val('objlate') as number)} TND`);
+      if (thLate !== null) a.push(`Fournisseurs avec au moins ${nf(thLate)} dinars en retard de paiement`);
+      if (val('objlate') !== null) a.push(`Dettes en retard au-dessus de l'objectif de ${nf(val('objlate') as number)} dinars`);
     }
     if (secOn.disputed) a.push('Factures contestées sur la période');
     if (secOn.missing) a.push('Factures dont l\'original n\'est pas parvenu');
@@ -570,11 +570,11 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
     if (secOn.spend || secOn.topsup) th.push(`hausse au-delà de ${val('thprev') ?? '—'} % par rapport à la période précédente et ${val('thyear') ?? '—'} % par rapport à l'an dernier`);
     if (secOn.topsup && conc !== null) th.push(`un fournisseur au-delà de ${conc} % des dépenses`);
     if (secOn.debt && erpAlert) th.push('alerte de paiement de l\'ERP');
-    if (secOn.debt && thLate !== null) th.push(`retard de paiement dès ${nf(thLate)} TND`);
+    if (secOn.debt && thLate !== null) th.push(`retard de paiement dès ${nf(thLate)} dinars`);
     if (secOn.disputed || secOn.missing || secOn.notbooked) th.push('factures à traiter dès la première');
     const obj: string[] = [];
-    if (secOn.spend && val('objspend') !== null) obj.push(`dépenses au plus ${nf(val('objspend') as number)} TND`);
-    if (secOn.debt && val('objlate') !== null) obj.push(`dettes en retard au plus ${nf(val('objlate') as number)} TND`);
+    if (secOn.spend && val('objspend') !== null) obj.push(`dépenses au plus ${nf(val('objspend') as number)} dinars`);
+    if (secOn.debt && val('objlate') !== null) obj.push(`dettes en retard au plus ${nf(val('objlate') as number)} dinars`);
     if (secOn.ontime && val('objontime') !== null) obj.push(`livraisons à l'heure au moins ${val('objontime')} %`);
     return [
       ['Agent', name, 1, 'aw-name'],
@@ -783,7 +783,7 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
                 <div><b>Fournisseurs en alerte de paiement</b><small>Reprendre l&apos;alerte de paiement indiquée par votre ERP</small></div>
                 <label className="aw-sw"><input id="aw-erpalert" type="checkbox" checked={erpAlert} aria-label="Reprendre l'alerte de paiement de l'ERP" {...f('erpalert')} onChange={e => setErpAlert(e.target.checked)} /><span /></label>
               </div>
-              {NumField({ k: 'thlate', label: 'Retard de paiement par fournisseur à partir de', unit: 'TND', placeholder: 'Laisser vide pour ne pas utiliser' })}
+              {NumField({ k: 'thlate', label: 'Retard de paiement par fournisseur à partir de', unit: 'dinars', placeholder: 'Laisser vide pour ne pas utiliser' })}
             </div>}
             <div className="aw-card">
               <h2 className="aw-ct">Fournisseurs mis en avant dans l&apos;email</h2>
@@ -806,8 +806,8 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
               <h2 className="aw-ct">Objectifs (facultatifs)</h2>
               <p className="aw-cs">Le rapport indique pour chacun s&apos;il est atteint. Laissez vide pour ne pas suivre un objectif.</p>
               <div className="aw-grid2">
-                {secOn.spend && NumField({ k: 'objspend', label: 'Dépenses de la période au plus', unit: 'TND', placeholder: 'Exemple : 900 000' })}
-                {secOn.debt && NumField({ k: 'objlate', label: 'Dettes en retard de paiement au plus', unit: 'TND', placeholder: 'Exemple : 50 000' })}
+                {secOn.spend && NumField({ k: 'objspend', label: 'Dépenses de la période au plus', unit: 'dinars', placeholder: 'Exemple : 900 000' })}
+                {secOn.debt && NumField({ k: 'objlate', label: 'Dettes en retard de paiement au plus', unit: 'dinars', placeholder: 'Exemple : 50 000' })}
                 {secOn.ontime && NumField({ k: 'objontime', label: 'Livraisons à l\'heure au moins', unit: '%', placeholder: 'Exemple : 95' })}
               </div>
               {!secOn.spend && !secOn.debt && !secOn.ontime && <div className="aw-help">Activez « Dépenses de la période », « Dettes fournisseurs » ou « Livraisons à l&apos;heure » à l&apos;étape 1 pour suivre un objectif.</div>}
@@ -974,10 +974,10 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
                       <div className="aw-tiles" data-blk="tiles">
                         {secOn.late && <div className="aw-tile"><small>Commandes en retard</small><b>{V}</b><span>{V} fournisseurs</span></div>}
                         {secOn.ontime && <div className="aw-tile"><small>Livrées à l&apos;heure</small><b>{V}<em>%</em></b><span>{V} sur {V} commandes reçues</span></div>}
-                        {secOn.spend && <div className="aw-tile"><small>{base === 'TTC' ? 'Dépenses toutes taxes' : 'Dépenses hors taxes'}</small><b>{V}<em>TND</em></b><span>{showPrev || showYear ? `${V} % par rapport ${showPrev ? 'à la période précédente' : 'à l\'an dernier'}` : ''}</span></div>}
-                        {secOn.debt && <div className="aw-tile"><small>Retard de paiement</small><b>{V}<em>TND</em></b><span>sur {V} TND restant à payer</span></div>}
+                        {secOn.spend && <div className="aw-tile"><small>{base === 'TTC' ? 'Dépenses toutes taxes' : 'Dépenses hors taxes'}</small><b>{V}<em>dinars</em></b><span>{showPrev || showYear ? `${V} % par rapport ${showPrev ? 'à la période précédente' : 'à l\'an dernier'}` : ''}</span></div>}
+                        {secOn.debt && <div className="aw-tile"><small>Retard de paiement</small><b>{V}<em>dinars</em></b><span>sur {V} dinars restant à payer</span></div>}
                         {(secOn.disputed || secOn.missing) && <div className="aw-tile"><small>Factures à traiter</small><b>{V}</b><span>contestées ou non parvenues</span></div>}
-                        {secOn.pending && <div className="aw-tile"><small>En attente de réception</small><b>{V}</b><span>{V} TND commandés</span></div>}
+                        {secOn.pending && <div className="aw-tile"><small>En attente de réception</small><b>{V}</b><span>{V} dinars commandés</span></div>}
                       </div>
 
                       {Blk("synth", <>
@@ -1008,8 +1008,8 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
                         <h5>Objectifs</h5>
                         {(secOn.spend && val('objspend') !== null) || (secOn.debt && val('objlate') !== null) || (secOn.ontime && val('objontime') !== null) ? (
                           <table className="aw-mt"><tbody>
-                            {secOn.spend && val('objspend') !== null && <tr><td>Dépenses au plus {nf(val('objspend') as number)} TND</td><td className="r">atteint ou non atteint</td></tr>}
-                            {secOn.debt && val('objlate') !== null && <tr><td>Dettes en retard au plus {nf(val('objlate') as number)} TND</td><td className="r">atteint ou non atteint</td></tr>}
+                            {secOn.spend && val('objspend') !== null && <tr><td>Dépenses au plus {nf(val('objspend') as number)} dinars</td><td className="r">atteint ou non atteint</td></tr>}
+                            {secOn.debt && val('objlate') !== null && <tr><td>Dettes en retard au plus {nf(val('objlate') as number)} dinars</td><td className="r">atteint ou non atteint</td></tr>}
                             {secOn.ontime && val('objontime') !== null && <tr><td>Livraisons à l&apos;heure au moins {val('objontime')} %</td><td className="r">atteint ou non atteint</td></tr>}
                           </tbody></table>
                         ) : <p className="aw-note">Aucun objectif renseigné à l&apos;étape 2.</p>}
@@ -1019,7 +1019,7 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
                         <h5>Commandes en retard de livraison</h5>
                         <table className="aw-mt"><tbody>
                           <tr><th>Fournisseur</th><th className="r">Commandes</th><th className="r">Retard maximum</th><th className="r">Montant</th></tr>
-                          {liste('Fournisseur').map(f => <tr key={f}><td>{f}</td><td className="r">{V}</td><td className="r">{V} jours</td><td className="r">{V} TND</td></tr>)}
+                          {liste('Fournisseur').map(f => <tr key={f}><td>{f}</td><td className="r">{V}</td><td className="r">{V} jours</td><td className="r">{V} dinars</td></tr>)}
                           {topn > lignesListe && <tr><td colSpan={4}>…</td></tr>}
                         </tbody></table>
                         <p className="aw-note">Commandes non reçues dont la date de livraison prévue est dépassée d&apos;au moins {delay} jours ; {topn} fournisseurs au plus, du plus long retard au plus court.</p>
@@ -1040,16 +1040,16 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
                         <h5>Commandes en attente de réception</h5>
                         <table className="aw-mt"><tbody>
                           <tr><td>Commandes passées, pas encore reçues</td><td className="r">{V}</td></tr>
-                          <tr><td>Montant commandé</td><td className="r">{V} TND</td></tr>
+                          <tr><td>Montant commandé</td><td className="r">{V} dinars</td></tr>
                         </tbody></table>
                       </>)}
 
                       {secOn.spend && Blk("spend", <>
                         <h5>Dépenses de la période</h5>
                         <table className="aw-mt"><tbody>
-                          <tr><td>{cap(p.name)}</td><td className="r">{V} TND</td></tr>
-                          {showPrev && <tr><td>Période précédente : {p.prev}</td><td className="r">{V} TND · {V} %</td></tr>}
-                          {showYear && <tr><td>Même période l&apos;an dernier : {p.year}</td><td className="r">{V} TND · {V} %</td></tr>}
+                          <tr><td>{cap(p.name)}</td><td className="r">{V} dinars</td></tr>
+                          {showPrev && <tr><td>Période précédente : {p.prev}</td><td className="r">{V} dinars · {V} %</td></tr>}
+                          {showYear && <tr><td>Même période l&apos;an dernier : {p.year}</td><td className="r">{V} dinars · {V} %</td></tr>}
                         </tbody></table>
                         <p className="aw-note">Factures d&apos;achat {base === 'TTC' ? 'toutes taxes comprises' : 'hors taxes'}, avoirs déduits. Une hausse peut venir du volume autant que des prix.</p>
                       </>)}
@@ -1064,14 +1064,14 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
                         <h5>Principaux fournisseurs</h5>
                         <table className="aw-mt"><tbody>
                           <tr><th>Fournisseur</th><th className="r">Dépenses</th><th className="r">Part</th><th className="r">Évolution</th></tr>
-                          {liste('Fournisseur').map(f => <tr key={f}><td>{f}</td><td className="r">{V} TND</td><td className="r">{V} %</td><td className="r">{showPrev ? `${V} %` : ''}</td></tr>)}
+                          {liste('Fournisseur').map(f => <tr key={f}><td>{f}</td><td className="r">{V} dinars</td><td className="r">{V} %</td><td className="r">{showPrev ? `${V} %` : ''}</td></tr>)}
                           {topn > lignesListe && <tr><td colSpan={4}>…</td></tr>}
                         </tbody></table>
                       </>)}
 
                       {secOn.cat && Blk("cat", <>
                         <h5>Dépenses par catégorie</h5>
-                        <table className="aw-mt"><tbody>{['Catégorie 1', 'Catégorie 2', 'Catégorie 3'].map(c => <tr key={c}><td>{c}</td><td className="r">{V} TND</td><td className="r">{V} %</td></tr>)}<tr><td colSpan={3}>…</td></tr></tbody></table>
+                        <table className="aw-mt"><tbody>{['Catégorie 1', 'Catégorie 2', 'Catégorie 3'].map(c => <tr key={c}><td>{c}</td><td className="r">{V} dinars</td><td className="r">{V} %</td></tr>)}<tr><td colSpan={3}>…</td></tr></tbody></table>
                       </>)}
 
                       {secOn.fx && Blk("fx", <>
@@ -1083,10 +1083,10 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
                       {secOn.debt && Blk("debt", <>
                         <h5>Dettes fournisseurs</h5>
                         <table className="aw-mt"><tbody>
-                          <tr><td>Facturé</td><td className="r">{V} TND</td></tr>
-                          <tr><td>Payé</td><td className="r">{V} TND</td></tr>
-                          <tr><td>Reste à payer</td><td className="r">{V} TND</td></tr>
-                          <tr><td>Dont en retard de paiement</td><td className="r">{V} TND</td></tr>
+                          <tr><td>Facturé</td><td className="r">{V} dinars</td></tr>
+                          <tr><td>Payé</td><td className="r">{V} dinars</td></tr>
+                          <tr><td>Reste à payer</td><td className="r">{V} dinars</td></tr>
+                          <tr><td>Dont en retard de paiement</td><td className="r">{V} dinars</td></tr>
                         </tbody></table>
                         {erpAlert && <p className="aw-note">En alerte de paiement dans l&apos;ERP : fournisseurs classés CRITIQUE ou ÉLEVÉ, {topn} au plus, avec leur montant en retard.</p>}
                         <p className="aw-note">Montants issus de la balance fournisseurs, non rapprochés avec le solde comptable officiel.</p>
@@ -1094,22 +1094,22 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
 
                       {secOn.disputed && Blk("disputed", <>
                         <h5>Factures contestées</h5>
-                        <table className="aw-mt"><tbody>{liste('Fournisseur').slice(0, 2).map(f => <tr key={f}><td>{f}</td><td className="r">{V} factures</td><td className="r">{V} TND</td></tr>)}</tbody></table>
+                        <table className="aw-mt"><tbody>{liste('Fournisseur').slice(0, 2).map(f => <tr key={f}><td>{f}</td><td className="r">{V} factures</td><td className="r">{V} dinars</td></tr>)}</tbody></table>
                       </>)}
 
                       {secOn.missing && Blk("missing", <>
                         <h5>Factures non parvenues</h5>
-                        <table className="aw-mt"><tbody>{liste('Fournisseur').slice(0, 2).map(f => <tr key={f}><td>{f}</td><td className="r">{V} factures</td><td className="r">{V} TND</td></tr>)}</tbody></table>
+                        <table className="aw-mt"><tbody>{liste('Fournisseur').slice(0, 2).map(f => <tr key={f}><td>{f}</td><td className="r">{V} factures</td><td className="r">{V} dinars</td></tr>)}</tbody></table>
                       </>)}
 
                       {secOn.notbooked && Blk("notbooked", <>
                         <h5>Factures non comptabilisées</h5>
-                        <table className="aw-mt"><tbody>{liste('Fournisseur').slice(0, 2).map(f => <tr key={f}><td>{f}</td><td className="r">{V} factures</td><td className="r">{V} TND</td></tr>)}</tbody></table>
+                        <table className="aw-mt"><tbody>{liste('Fournisseur').slice(0, 2).map(f => <tr key={f}><td>{f}</td><td className="r">{V} factures</td><td className="r">{V} dinars</td></tr>)}</tbody></table>
                       </>)}
 
                       {secOn.disb && Blk("disb", <>
                         <h5>Débours de la période</h5>
-                        <table className="aw-mt"><tbody>{liste('Fournisseur').slice(0, 2).map(f => <tr key={f}><td>{f}</td><td className="r">{V} débours</td><td className="r">{V} TND</td></tr>)}</tbody></table>
+                        <table className="aw-mt"><tbody>{liste('Fournisseur').slice(0, 2).map(f => <tr key={f}><td>{f}</td><td className="r">{V} débours</td><td className="r">{V} dinars</td></tr>)}</tbody></table>
                         <p className="aw-note">À vérifier avant facturation client : le rapprochement automatique avec les factures de vente n&apos;est pas encore disponible.</p>
                       </>)}
 
