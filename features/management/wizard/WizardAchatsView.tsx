@@ -34,10 +34,10 @@ const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 
 const JOURS: [string, string][] = [['Monday', 'Lundi'], ['Tuesday', 'Mardi'], ['Wednesday', 'Mercredi'], ['Thursday', 'Jeudi'], ['Friday', 'Vendredi'], ['Saturday', 'Samedi'], ['Sunday', 'Dimanche']];
 const STEPS = ['Périmètre', 'Seuils et alertes', 'Destinataires et planification', 'Rédaction et confirmation'];
 
-type SectionKey = 'late' | 'ontime' | 'pending' | 'spend' | 'trend' | 'topsup' | 'cat' | 'fx' | 'debt' | 'due' | 'disputed' | 'missing' | 'notbooked' | 'disb';
-interface SectionDef { k: SectionKey; t: string; d: string; on: boolean; rep: string; ex: string; na?: string; nad?: string }
+export type SectionKey = 'late' | 'ontime' | 'pending' | 'spend' | 'trend' | 'topsup' | 'cat' | 'fx' | 'debt' | 'due' | 'disputed' | 'missing' | 'notbooked' | 'disb';
+export interface SectionDef { k: SectionKey; t: string; d: string; on: boolean; rep: string; ex: string; na?: string; nad?: string }
 
-const SECTIONS: { g: string; items: SectionDef[] }[] = [
+export const SECTIONS: { g: string; items: SectionDef[] }[] = [
   { g: 'Commandes et livraisons', items: [
     { k: 'late', t: 'Commandes en retard de livraison', d: 'Commandes non reçues dont la date de livraison prévue est dépassée, par fournisseur', on: true,
       rep: 'Un tableau par fournisseur : nombre de commandes en retard, retard le plus long, montant. Alimente aussi la tuile « Commandes en retard », les alertes et l\'action « Relancer ».', ex: 'Transporteur routier B : 3 commandes, jusqu\'à 12 jours de retard.' },
@@ -73,10 +73,10 @@ const SECTIONS: { g: string; items: SectionDef[] }[] = [
       rep: 'Le nombre de débours, leur montant et les dossiers concernés, avec un rappel de vérification.', ex: '23 débours pour 46 900 dinars sur 14 dossiers.' },
   ] },
 ];
-const ALLSEC: SectionDef[] = SECTIONS.flatMap(g => g.items);
+export const ALLSEC: SectionDef[] = SECTIONS.flatMap(g => g.items);
 
-interface GuideEntry { t: string; how: string; rep: string; blk?: string; na?: string }
-const FIELD_GUIDE: Record<string, GuideEntry> = {
+export interface GuideEntry { t: string; how: string; rep: string; blk?: string; na?: string }
+export const FIELD_GUIDE: Record<string, GuideEntry> = {
   name: { t: 'Nom de l\'agent', how: 'Gardez le nom proposé ou précisez le site. Exemple : « Directeur des Achats - Radès ».', rep: 'Dans l\'en-tête de l\'email et sous le titre du rapport.', blk: 'meta' },
   period: { t: 'Période analysée', how: 'Choisissez la période selon la fréquence d\'envoi : « Mois en cours, jusqu\'à la veille » pour un envoi chaque semaine (le cumul du mois avance à chaque email), « Mois précédent » pour un envoi chaque mois. « Semaine précédente » se compare seulement à l\'an dernier. « Semestre en cours » va du 1er janvier (ou du 1er juillet) à la veille. « Dates au choix » analyse toujours les mêmes dates : utile pour un envoi immédiat.', rep: 'Dans l\'objet de l\'email, sous le titre et dans la section « Dépenses de la période ».', blk: 'spend' },
   compare: { t: 'Comparaison des dépenses', how: 'Cliquez sur un choix. Les dates indiquées sous chaque choix sont celles qui seront réellement comparées. « Aucune comparaison » affiche les montants seuls, sans alerte de hausse.', rep: 'Lignes « Période précédente » et « Même période l\'an dernier » de la section « Dépenses de la période », et la tuile des dépenses.', blk: 'spend' },
@@ -116,8 +116,8 @@ const STEP_GUIDE: Record<number, GuideEntry> = {
   4: { t: 'Le ton, puis la vérification', how: 'Réglez la synthèse, relisez le récapitulatif, puis choisissez : déployer et exécuter maintenant, ou déployer uniquement.', rep: 'Le rapport à droite montre la mise en page de l\'email ; les chiffres sont calculés depuis votre ERP à chaque envoi.' },
 };
 
-type NumKey = 'delay' | 'redlate' | 'ontime' | 'thprev' | 'thyear' | 'conc' | 'thlate' | 'topn' | 'objspend' | 'objlate' | 'objontime';
-const NUM_RULES: Record<NumKey, { min: number; max: number; req: boolean; msg: string }> = {
+export type NumKey = 'delay' | 'redlate' | 'ontime' | 'thprev' | 'thyear' | 'conc' | 'thlate' | 'topn' | 'objspend' | 'objlate' | 'objontime';
+export const NUM_RULES: Record<NumKey, { min: number; max: number; req: boolean; msg: string }> = {
   delay: { min: 1, max: 365, req: true, msg: 'Entre 1 et 365 jours.' },
   redlate: { min: 1, max: 365, req: true, msg: 'Entre 1 et 365 jours.' },
   ontime: { min: 1, max: 100, req: true, msg: 'Entre 1 et 100 %.' },
@@ -1084,12 +1084,16 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
                         <h5>Dettes fournisseurs</h5>
                         <table className="aw-mt"><tbody>
                           <tr><td>Facturé</td><td className="r">{V} dinars</td></tr>
+                          <tr><td>dont avoirs déduits</td><td className="r">{V} dinars</td></tr>
                           <tr><td>Payé</td><td className="r">{V} dinars</td></tr>
                           <tr><td>Reste à payer</td><td className="r">{V} dinars</td></tr>
                           <tr><td>Dont en retard de paiement</td><td className="r">{V} dinars</td></tr>
+                          <tr><td>Paiements non rapprochés</td><td className="r">{V} dinars</td></tr>
+                          <tr><td>Solde net après paiements non rapprochés</td><td className="r">{V} dinars</td></tr>
                         </tbody></table>
                         {erpAlert && <p className="aw-note">En alerte de paiement dans l&apos;ERP : fournisseurs classés CRITIQUE ou ÉLEVÉ, {topn} au plus, avec leur montant en retard.</p>}
-                        <p className="aw-note">Montants issus de la balance fournisseurs, non rapprochés avec le solde comptable officiel.</p>
+                        <p className="aw-note">Paiements non rapprochés : paiements validés rattachés à aucune facture, total à date. Ils ne sont pas déduits du reste à payer. Lignes affichées seulement si l&apos;ERP fournit ces montants.</p>
+                        <p className="aw-note">Montants issus de la balance âgée fournisseurs de l&apos;ERP, non rapprochés avec la comptabilité.</p>
                       </>)}
 
                       {secOn.disputed && Blk("disputed", <>

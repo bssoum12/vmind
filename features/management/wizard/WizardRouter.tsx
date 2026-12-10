@@ -6,8 +6,10 @@ import { WizardProspectionView } from './WizardProspectionView';
 import { WizardSourcingView } from './WizardSourcingView';
 
 import { WizardSupervisorView } from './WizardSupervisorView';
-import { WizardExploitationView } from './WizardExploitationView';
+import { WizardFinanceView } from './WizardFinanceView';
+import { WizardDirectionView } from './WizardDirectionView';
 import { WizardAchatsView } from './WizardAchatsView';
+import { WizardExploitationView } from './WizardExploitationView';
 
 interface WizardRouterProps {
   templateId: string;
@@ -29,12 +31,22 @@ export const WizardRouter: React.FC<WizardRouterProps> = ({ templateId, onCancel
     return <WizardSupervisorView templateId={templateId} onCancel={onCancel} agentToEdit={agentToEdit} initialStep={initialStep} />;
   }
 
-  if (templateId === 'exploitation') {
-    return <WizardExploitationView templateId={templateId} onCancel={onCancel} agentToEdit={agentToEdit} initialStep={initialStep} />;
+  // A deployed report agent carries its template (its run_mode is "finance_report").
+  if (templateId === 'finance' || templateId === 'finance_report' || agentToEdit?.templateId === 'finance') {
+    return <WizardFinanceView templateId={templateId} onCancel={onCancel} agentToEdit={agentToEdit} initialStep={initialStep} />;
+  }
+
+  // Direction Générale (its run_mode is "direction_report").
+  if (templateId === 'direction_generale' || templateId === 'direction_report' || agentToEdit?.templateId === 'direction_generale') {
+    return <WizardDirectionView onCancel={onCancel} agentToEdit={agentToEdit} initialStep={initialStep} />;
   }
 
   if (templateId === 'achats_supply') {
     return <WizardAchatsView templateId={templateId} onCancel={onCancel} agentToEdit={agentToEdit} initialStep={initialStep} />;
+  }
+
+  if (templateId === 'exploitation') {
+    return <WizardExploitationView templateId={templateId} onCancel={onCancel} agentToEdit={agentToEdit} initialStep={initialStep} />;
   }
 
   // Default to the original wizard for all other templates

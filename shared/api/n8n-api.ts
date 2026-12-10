@@ -137,7 +137,11 @@ export async function deployAgent(config: any, clientId = "DEMO"): Promise<any> 
 
   if (!response.ok) {
     const errData = await response.json().catch(() => ({}));
-    throw new Error(errData.message || errData.error || `Erreur lors du déploiement via le scheduler Vmind: ${response.statusText}`);
+    // status / code / field let a wizard place the backend message (400 INVALID_CONFIG, 428 ERP_CONNECTOR_REQUIRED).
+    throw Object.assign(
+      new Error(errData.message || errData.error || `Erreur lors du déploiement via le scheduler Vmind: ${response.statusText}`),
+      { status: response.status, code: errData.error, field: errData.field }
+    );
   }
 
   const text = await response.text();
@@ -355,6 +359,15 @@ export async function runAgentNow(agentName: string): Promise<any> {
     throw new Error(err.message || err.error || `Erreur lors du lancement de l'agent (${res.status})`);
   }
   return res.json();
+}
+
+/** Sources of the Direction Générale and whether each one can run now (backend `.env`). */
+export interface DirectionSource { cle: string; libelle: string; periode: boolean; disponible: boolean; raison?: string; message?: string }
+export async function getDirectionSources(): Promise<DirectionSource[]> {
+  const res = await secureFetch(`${getBaseUrl()}/api/report-agent/direction/sources`, { method: "GET", headers: getAuthHeaders() });
+  if (!res.ok) throw new Error(`Sources de la Direction Générale indisponibles (${res.status})`);
+  const data = await res.json();
+  return Array.isArray(data?.sources) ? data.sources : [];
 }
 
 /**
