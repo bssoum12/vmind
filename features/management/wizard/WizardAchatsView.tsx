@@ -935,12 +935,16 @@ export const WizardAchatsView: React.FC<WizardAchatsViewProps> = ({ onCancel, in
                         <h5>Dettes fournisseurs</h5>
                         <table className="aw-mt"><tbody>
                           <tr><td>Facturé</td><td className="r">{V} TND</td></tr>
+                          <tr><td>dont avoirs déduits</td><td className="r">{V} TND</td></tr>
                           <tr><td>Payé</td><td className="r">{V} TND</td></tr>
                           <tr><td>Reste à payer</td><td className="r">{V} TND</td></tr>
                           <tr><td>Dont en retard de paiement</td><td className="r">{V} TND</td></tr>
+                          <tr><td>Paiements non rapprochés</td><td className="r">{V} TND</td></tr>
+                          <tr><td>Solde net après paiements non rapprochés</td><td className="r">{V} TND</td></tr>
                         </tbody></table>
                         {erpAlert && <p className="aw-note">En alerte de paiement dans l&apos;ERP : fournisseurs classés CRITIQUE ou ÉLEVÉ, {topn} au plus, avec leur montant en retard.</p>}
-                        <p className="aw-note">Montants issus de la balance fournisseurs, non rapprochés avec le solde comptable officiel.</p>
+                        <p className="aw-note">Paiements non rapprochés : paiements validés rattachés à aucune facture, total à date. Ils ne sont pas déduits du reste à payer. Lignes affichées seulement si l&apos;ERP fournit ces montants.</p>
+                        <p className="aw-note">Montants issus de la balance âgée fournisseurs de l&apos;ERP, non rapprochés avec la comptabilité.</p>
                       </>)}
 
                       {secOn.disputed && Blk("disputed", <>

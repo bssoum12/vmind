@@ -110,10 +110,10 @@ export const SECTIONS: { key: SectionKey; group: string; label: string; hint: st
 
   { key: 'fournisseurs', group: 'Dettes fournisseurs', label: 'Encours fournisseurs', hint: 'Facturé, payé, reste à payer, montant en retard, délai moyen de paiement, principaux retards', available: true, on: true },
 
-  { key: 'banque', group: 'Trésorerie', label: 'Solde bancaire', hint: 'Solde par compte et par devise, à partir du solde initial et des mouvements débités', available: true, on: true },
-  { key: 'mouvements', group: 'Trésorerie', label: 'Mouvements de la période', hint: 'Encaissements, décaissements, impayés clients, flux net', available: true, on: true },
-  { key: 'frais', group: 'Trésorerie', label: 'Frais bancaires', hint: 'Commissions, taxe sur la valeur ajoutée des commissions, agios, intérêts', available: true, on: true },
-  { key: 'attente', group: 'Trésorerie', label: 'Paiements en attente', hint: 'Paiements validés, émis ou en cours, pas encore débités', available: true, on: true },
+  { key: 'banque', group: 'Trésorerie', label: 'Trésorerie par compte', hint: 'Entrées, sorties et net de chaque compte sur la période, dans la devise du compte', available: true, on: true },
+  { key: 'mouvements', group: 'Trésorerie', label: 'Mouvements de la période', hint: 'Entrées, sorties et net de la période, par devise', available: true, on: true },
+  { key: 'frais', group: 'Trésorerie', label: 'Frais bancaires', hint: 'Frais classés en charge par la comptabilité, par devise et par nature, puis les autres opérations bancaires', available: true, on: true },
+  { key: 'attente', group: 'Trésorerie', label: 'Paiements en attente', hint: 'Paiements fournisseurs engagés, pas encore débités, par statut et par devise', available: true, on: true },
   { key: 'synthese', group: 'Trésorerie', label: 'Position nette et besoin en fonds de roulement', hint: 'Reste à encaisser − reste à payer, à partir des factures', available: true, on: true },
   { key: 'tva', group: 'Trésorerie', label: 'Taxe sur la valeur ajoutée de la période', hint: 'Taxe collectée sur les ventes, taxe déductible sur les achats, solde estimé', available: true, on: false },
   { key: 'devises', group: 'Trésorerie', label: 'Exposition en devises', hint: 'Créances et dettes par devise d’origine', available: true, on: false },
@@ -519,6 +519,49 @@ const List: React.FC<{ headers: string[]; names: string[]; units: string[]; bar?
   </table>
 );
 
+/**
+ * A list of several figures per line in the currency of the line, as the email (build-email.js,
+ * parDeviseCartesHtml): one block per currency, its name once at its head; one card per line, its
+ * names on top and its figures side by side under their labels, without unit; then the total of the
+ * currency when it has several lines.
+ */
+const DeviseHead: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div style={{ margin: '20px 0 2px', paddingBottom: '6px', borderBottom: `2px solid ${E.teal}`, fontSize: '12px', fontWeight: 600, letterSpacing: '1.5px', textTransform: 'uppercase', color: E.teal }}>{children}</div>
+);
+const Carte: React.FC<{ titre?: React.ReactNode; detail?: React.ReactNode; labels: string[]; total?: boolean }> = ({ titre, detail, labels, total }) => (
+  <div style={{
+    marginTop: total ? '4px' : '8px', borderTop: total ? `3px double ${E.ink}` : 'none',
+    padding: total ? '12px 0 4px 14px' : '10px 0 10px 14px', borderLeft: `3px solid ${total ? E.ink : E.soft}`,
+  }}>
+    {titre && <div style={{ fontSize: '14px', fontWeight: 600, lineHeight: 1.4, color: E.ink }}>{titre}</div>}
+    {detail && <div style={{ fontSize: '12px', lineHeight: 1.4, color: E.muted }}>{detail}</div>}
+    <div style={{ display: 'flex', marginTop: titre || detail ? '8px' : 0 }}>
+      {labels.map((l, i) => (
+        <div key={l} style={{ flex: '1 1 0', minWidth: 0, paddingLeft: i ? '12px' : 0, borderLeft: i ? `1px solid ${E.rule}` : 'none' }}>
+          <div style={{ fontSize: '11px', lineHeight: 1.4, color: E.muted }}>{l}</div>
+          <div style={{ marginTop: '2px', fontSize: total ? '16px' : '15px', lineHeight: 1.3 }}><Dash unit="" /></div>
+        </div>
+      ))}
+    </div>
+  </div>
+);
+/** Blocks of one currency each: `lignes` names per block (empty name = a line without name), total when a block has several. */
+const ParDevise: React.FC<{ blocs: Array<{ devise: React.ReactNode; total?: React.ReactNode; lignes: Array<{ titre?: string; detail?: string }> }>; labels: string[] }> = ({ blocs, labels }) => (
+  <>
+    {blocs.map((b, i) => (
+      <div key={i}>
+        <DeviseHead>{b.devise}</DeviseHead>
+        {b.lignes.map((l, j) => (
+          <Carte key={j} titre={l.titre && <Ghost>{l.titre}</Ghost>} detail={l.detail && <Ghost>{l.detail}</Ghost>} labels={labels} />
+        ))}
+        {b.lignes.length > 1 && <Carte titre={b.total} labels={labels} total />}
+      </div>
+    ))}
+  </>
+);
+const FLUX = ['Entrées', 'Sorties', 'Net de la période'];
+const totalDevise = (n: number) => <>Total <Ghost>devise {n}</Ghost></>;
+
 /** Visible notice at the top of the preview (§2.5). */
 export const LayoutBanner: React.FC = () => (
   <div role="note" style={{
@@ -792,35 +835,43 @@ const ReportPreview: React.FC<{ config: FinanceConfig; highlight?: string | null
         {groupe('Trésorerie', ['banque', 'mouvements', 'frais', 'attente', 'synthese', 'tva', 'devises'])}
         {s.banque && (
           <PreviewSection>
-            <SectionTitle>Solde bancaire</SectionTitle>
-            <SubTitle>Dinars</SubTitle>
-            <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: '4%' }}>
-              {ghostNames('Compte', 4).map((n) => (
-                <div key={n} style={{ flex: '1 1 46%', minWidth: '200px', display: 'flex', justifyContent: 'space-between', padding: '5px 0', borderBottom: `1px solid ${E.rule}`, fontSize: '13px', lineHeight: 1.35 }}>
-                  <span><Ghost>{n}</Ghost><div style={{ fontSize: '11px', color: E.muted }}>—</div></span><Dash unit="" />
-                </div>
-              ))}
-            </div>
-            <Small style={{ marginTop: '6px' }}>Un bloc par devise ; les comptes à 0,000 sont regroupés sur une ligne.</Small>
-            <Small style={{ marginTop: '10px' }}>Sous chaque compte : dernier mouvement.</Small>
+            <SectionTitle>Trésorerie par compte</SectionTitle>
+            <ParDevise labels={FLUX} blocs={[
+              { devise: <Ghost>Devise 1</Ghost>, total: totalDevise(1), lignes: [{ titre: 'Compte 1', detail: 'Banque' }, { titre: 'Compte 2', detail: 'Banque' }] },
+              { devise: <Ghost>Devise 2</Ghost>, lignes: [{ titre: 'Compte 3', detail: 'Banque' }] },
+            ]} />
+            <Small style={{ marginTop: '10px' }}>Un bloc par devise, une carte par compte ; le total d’une devise n’additionne que ses comptes.</Small>
           </PreviewSection>
         )}
         {s.mouvements && (
           <PreviewSection>
             <SectionTitle>Mouvements de la période</SectionTitle>
-            <Lines rows={[['Encaissements', <Dash key="a" />], ['Décaissements', <Dash key="b" />], ['Impayés', <Dash key="c" />], ['Virements internes', <Dash key="d" />], ['Flux net', <Dash key="e" />]]} />
+            <ParDevise labels={FLUX} blocs={[{ devise: <Ghost>Devise 1</Ghost>, lignes: [{}] }, { devise: <Ghost>Devise 2</Ghost>, lignes: [{}] }]} />
           </PreviewSection>
         )}
         {s.frais && (
           <PreviewSection>
             <SectionTitle>Frais bancaires</SectionTitle>
-            <List headers={['Nature', 'Montant']} names={ghostNames('Nature', 2)} units={['dinars']} />
+            <SubTitle>Frais par nature</SubTitle>
+            <SubTitle><Ghost>Devise 1</Ghost></SubTitle>
+            <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: '4%' }}>
+              {ghostNames('Nature', 2).map((n) => (
+                <div key={n} style={{ flex: '1 1 46%', minWidth: '200px', display: 'flex', justifyContent: 'space-between', padding: '5px 0', borderBottom: `1px solid ${E.rule}`, fontSize: '13px', lineHeight: 1.35 }}>
+                  <Ghost>{n}</Ghost><Dash unit="" />
+                </div>
+              ))}
+            </div>
+            <SubTitle>Autres opérations bancaires (financement, placements, taxes, produits)</SubTitle>
+            <ParDevise labels={['Entrées', 'Sorties']} blocs={[{ devise: <Ghost>Devise 1</Ghost>, total: totalDevise(1), lignes: [{ titre: 'Nature 1' }, { titre: 'Nature 2' }] }]} />
           </PreviewSection>
         )}
         {s.attente && (
           <PreviewSection>
             <SectionTitle>Paiements en attente</SectionTitle>
-            <List headers={['Statut', 'Montant', 'Paiements']} names={ghostNames('Statut', 3)} units={['dinars', '']} />
+            <ParDevise labels={['Montant', 'Paiements']} blocs={[
+              { devise: <Ghost>Devise 1</Ghost>, total: totalDevise(1), lignes: [{ titre: 'Statut 1' }, { titre: 'Statut 2' }] },
+              { devise: 'Devise non définie', lignes: [{ titre: 'Statut 3' }] },
+            ]} />
           </PreviewSection>
         )}
         {s.synthese && (
@@ -1659,10 +1710,10 @@ export const WizardFinanceView: React.FC<WizardFinanceViewProps> = ({ onCancel, 
                         sections.clients && `Suivre l’encours clients, le taux d’encaissement et le délai moyen d’encaissement, et lister les ${config.top_n.clients} principaux soldes`,
                         sections.anciennete && 'Isoler les créances de plus de 90 jours',
                         sections.fournisseurs && `Suivre l’encours fournisseurs et le délai moyen de paiement, et lister les ${config.top_n.fournisseurs} principaux retards`,
-                        sections.banque && 'Calculer le solde de chaque compte bancaire à partir du solde initial et des mouvements débités',
-                        sections.mouvements && 'Présenter les encaissements, décaissements et impayés de la période',
-                        sections.frais && 'Détailler les frais bancaires par nature',
-                        sections.attente && 'Lister les paiements validés, émis ou en cours, pas encore débités',
+                        sections.banque && 'Présenter les entrées, sorties et net de chaque compte bancaire sur la période, dans la devise du compte',
+                        sections.mouvements && 'Présenter les entrées, sorties et net de la période, par devise',
+                        sections.frais && 'Détailler les frais bancaires par devise et par nature, puis les autres opérations bancaires',
+                        sections.attente && 'Lister les paiements fournisseurs engagés, pas encore débités, par statut et par devise',
                         sections.synthese && 'Calculer la position nette et le besoin en fonds de roulement approché à partir des factures',
                         sections.tva && 'Estimer le solde de taxe sur la valeur ajoutée de la période',
                         sections.devises && 'Présenter l’exposition par devise',

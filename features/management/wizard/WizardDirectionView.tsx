@@ -96,9 +96,9 @@ const GUIDE: Record<string, { title: string; text: string; mood?: GuideMood }> =
   periode: { title: 'Période analysée', text: 'La même période est imposée à toutes les sources. Le Recouvrement donne l’état à la date du jour.' },
   comparaison: { title: 'Comparer avec', text: 'Plusieurs choix possibles. Pour une année, la période précédente est l’année précédente.' },
   ecart: { title: 'Écart significatif', text: 'À partir de ce pourcentage, en hausse ou en baisse, l’écart devient une alerte.' },
-  sante: { title: 'Indice de santé', text: 'Note sur 100 calculée à partir des règles de la Direction Générale. Sous ce seuil, une alerte apparaît.' },
+  sante: { title: 'Indice de santé', text: 'Note sur 100 calculée sur les mesures vérifiées des agents et sur vos objectifs chiffrés. Sous ce seuil, une alerte apparaît.' },
   priorites: { title: 'Priorités du dirigeant', text: 'Elles ordonnent la lecture et les décisions proposées.' },
-  signaux: { title: 'Signaux croisés', text: 'Rapprocher les résultats des sources pour voir ce qu’aucune ne voit seule.' },
+  signaux: { title: 'Constats croisés', text: 'Rapprocher les résultats des sources pour voir ce qu’aucune ne voit seule, avec une recommandation et un responsable pour chaque constat.' },
   decisions: { title: 'Décisions proposées', text: 'Trois actions concrètes, classées par impact.' },
   recipients: { title: 'Destinataires', text: 'Collez plusieurs adresses séparées par des virgules ou des points-virgules.', mood: 'curious' },
   cc: { title: 'Copie', text: 'Les personnes en copie reçoivent le même email, pour information.', mood: 'curious' },
@@ -280,7 +280,7 @@ const DgReport: React.FC<{ c: DgPreviewConfig; highlight: string | null; compact
   const deviseRec = ({ TND: 'dinars', EUR: 'euros', USD: 'dollars' } as Record<string, string>)[c.recouvrement.devise] || c.recouvrement.devise;
   const cles = [
     fin?.marge && ['Taux de marge', '%'], fin?.marge && ['Perte des dossiers déficitaires', 'dinars'],
-    fin?.synthese && ['Reste à encaisser', 'dinars'], fin?.synthese && ['Position nette', 'dinars'], fin?.mouvements && ['Flux net de la période', 'dinars'],
+    fin?.synthese && ['Reste à encaisser', 'dinars'], fin?.synthese && ['Position nette', 'dinars'], fin?.mouvements && ['Net bancaire de la période', 'par devise'],
     ach?.sections.spend && ['Dépenses de la période', 'dinars'], ach?.sections.debt && ['Dettes fournisseurs en retard', 'dinars'],
     c.sources.recouvrement && ['Impayés critiques', deviseRec],
     exp?.non_facture && ['Expéditions non facturées', 'expéditions'],
@@ -345,6 +345,8 @@ const DgReport: React.FC<{ c: DgPreviewConfig; highlight: string | null; compact
 
         <PreviewSection hl={highlight === 'sante'}>
           <BlockTitle>Santé de l’entreprise</BlockTitle>
+          {/* Same as the email (rapports/n8n-direction-generale/08): computed verdict above the index, coverage below. */}
+          <div style={{ margin: '0 0 14px' }}><TextLine width="70%" /></div>
           <div style={{ display: 'flex', flexWrap: 'wrap' }}>
             <div style={half(false, false)}>
               <div style={{ fontSize: '13px', color: E.muted }}>Indice de santé</div>
@@ -357,6 +359,26 @@ const DgReport: React.FC<{ c: DgPreviewConfig; highlight: string | null; compact
               <Small style={{ marginTop: '6px' }}>Activité, créances clients, dettes fournisseurs, trésorerie</Small>
             </div>
           </div>
+          <Small style={{ marginTop: '12px' }}>Bilan établi sur les domaines aux mesures vérifiées · un domaine sans mesure vérifiée est en attente de données vérifiées</Small>
+        </PreviewSection>
+
+        {/* Same place and content as the email (rapports/n8n-direction-generale/08): findings come before the key figures. */}
+        {/* Contradictions between domains are always shown (orange, first); the other findings follow the option. */}
+        <PreviewSection hl={highlight === 'signaux'}>
+          <BlockTitle>Constats croisés</BlockTitle>
+          <Small>Ce qu’aucune source ne voit seule{c.signaux ? ', par exemple un client qui est aussi un fournisseur en retard de paiement, ou un dossier en perte avec un coût fournisseur anormal' : ''}.</Small>
+          <div style={{ margin: '14px 0 2px', fontSize: '13px', fontWeight: 600, color: E.amber }}>Contradictions entre domaines · à vérifier dans votre logiciel de gestion</div>
+          <Small>Quand deux agents donnent des chiffres qui ne peuvent pas être vrais ensemble, les deux chiffres côte à côte.</Small>
+          <div style={{ borderLeft: `3px solid ${E.amber}`, padding: '2px 0 2px 16px', margin: '12px 0' }}>
+            <TextLine width="45%" height={10} /><TextLine width="85%" />
+            <Small style={{ marginTop: '6px' }}>Recommandation · — · Responsable : —</Small>
+          </div>
+          {c.signaux && [0, 1].map((i) => (
+            <div key={i} style={{ borderLeft: `3px solid ${E.mint}`, padding: '2px 0 2px 16px', margin: '12px 0' }}>
+              <TextLine width="45%" height={10} /><TextLine width={i ? '70%' : '90%'} />
+              <Small style={{ marginTop: '6px' }}>Recommandation · — · Responsable : —</Small>
+            </div>
+          ))}
         </PreviewSection>
 
         {(fin?.ca || cles.length > 0) && (
@@ -441,18 +463,6 @@ const DgReport: React.FC<{ c: DgPreviewConfig; highlight: string | null; compact
           </PreviewSection>
         )}
 
-        {c.signaux && (
-          <PreviewSection hl={highlight === 'signaux'}>
-            <BlockTitle>Signaux croisés</BlockTitle>
-            <Small>Ce qu’aucune source ne voit seule, par exemple un client à fort solde aussi en impayé critique.</Small>
-            {[0, 1].map((i) => (
-              <div key={i} style={{ borderLeft: `3px solid ${E.mint}`, padding: '2px 0 2px 16px', margin: '12px 0' }}>
-                <TextLine width="45%" height={10} /><TextLine width={i ? '70%' : '90%'} />
-              </div>
-            ))}
-          </PreviewSection>
-        )}
-
         <PreviewSection hl={highlight === 'alertes'}>
           <BlockTitle>Alertes</BlockTitle>
           <div style={{ borderLeft: `4px solid ${E.rule}`, padding: '2px 0 2px 18px' }}>
@@ -461,6 +471,20 @@ const DgReport: React.FC<{ c: DgPreviewConfig; highlight: string | null; compact
               <div key={r} style={{ padding: '8px 0', borderTop: i ? `1px solid ${E.rule}` : 'none', fontSize: '14px', lineHeight: 1.55, color: E.ink }}>{r}</div>
             ))}
           </div>
+        </PreviewSection>
+
+        {/* Same place and content as the email (rapports/n8n-direction-generale/08, controlesHtml). */}
+        <PreviewSection hl={false}>
+          <BlockTitle>Contrôles et actions</BlockTitle>
+          <Small>Ce que les agents confirment entre eux, et ce qui est à vérifier dans votre logiciel de gestion.</Small>
+          {/* Green of the email (C.green there); the shared preview palette E has no green. */}
+          {([['Concordances entre agents', '#0b7a4b'], ['À vérifier dans votre logiciel de gestion', E.amber]] as const).map(([libelle, couleur]) => (
+            <div key={libelle} style={{ borderLeft: `4px solid ${couleur}`, padding: '2px 0 2px 18px', margin: '12px 0' }}>
+              <div style={{ fontSize: '14px', fontWeight: 600, color: couleur }}>{libelle}</div>
+              <TextLine width="80%" height={10} />
+              {couleur === E.amber && <Small style={{ marginTop: '6px' }}>Cause · — · Recommandation · — · Responsable : —</Small>}
+            </div>
+          ))}
         </PreviewSection>
 
         <PreviewSection hl={highlight === 'sources'}>
@@ -1310,7 +1334,7 @@ export const WizardDirectionView: React.FC<WizardDirectionViewProps> = ({ onCanc
                     <Chips options={PRIORITES} values={priorites} onToggle={(v) => setPriorites((p) => toggle(p, v))} onFocus={() => setFocus('priorites')} />
                     <span className="form-hint" style={hintStyle}>Elles ordonnent la lecture et les décisions proposées.</span>
                   </div>
-                  {([['signaux', 'Signaux croisés entre domaines', 'Rapprocher les résultats des sources pour détecter ce qu’aucune ne voit seule.', signaux, setSignaux], ['decisions', 'Décisions proposées', 'Trois actions concrètes, classées par impact.', decisions, setDecisions]] as const).map(([k, t, h, v, s]) => (
+                  {([['signaux', 'Constats croisés entre domaines', 'Rapprocher les résultats des sources pour détecter ce qu’aucune ne voit seule, avec une recommandation pour chacun.', signaux, setSignaux], ['decisions', 'Décisions proposées', 'Trois actions concrètes, classées par impact.', decisions, setDecisions]] as const).map(([k, t, h, v, s]) => (
                     <div key={k} onMouseEnter={() => setFocus(k)} onMouseLeave={() => setFocus(null)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '10px 12px', borderRadius: '8px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.07)', marginTop: '12px' }}>
                       <div><div style={{ fontSize: '13px', fontWeight: 600, color: '#FFFFFF' }}>{t}</div><div style={{ fontSize: '11.5px', color: MUTED }}>{h}</div></div>
                       <Switch on={v} onChange={s} label={t} />
@@ -1372,7 +1396,7 @@ export const WizardDirectionView: React.FC<WizardDirectionViewProps> = ({ onCanc
                       <div className="dg-flbl">Comparée à</div><Chips2 items={COMPARATEURS.filter((x) => comparateurs.includes(x.value) && !(duree === 'annee' && x.value === 'precedente')).map((x) => x.label)} empty="Aucune comparaison" />
                       <div className="dg-flbl">Priorités</div><Chips2 kind="pri" items={PRIORITES.filter((x) => priorites.includes(x.value)).map((x) => x.label)} empty="Aucune" />
                       <div className="dg-flbl">Règles</div>
-                      <FLines lines={[[`Écart significatif au-delà de ± ${ecart} %`, ''], [`Alerte santé sous ${seuilSante} sur 100`, ''], ['Signaux croisés entre domaines', signaux ? '' : 'off'], ['Décisions proposées', decisions ? '' : 'off']]} />
+                      <FLines lines={[[`Écart significatif au-delà de ± ${ecart} %`, ''], [`Alerte santé sous ${seuilSante} sur 100`, ''], ['Constats croisés entre domaines', signaux ? '' : 'off'], ['Décisions proposées', decisions ? '' : 'off']]} />
                     </div>
                     <div className="dg-fcard">
                       <span className="dg-fnode" style={{ background: GOLD, boxShadow: '0 0 0 5px rgba(232,199,123,.14)' }}>3</span>
