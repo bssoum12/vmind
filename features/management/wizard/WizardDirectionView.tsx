@@ -20,7 +20,7 @@ import {
   parseAmount, amountError, pctError, TOP_N_MIN, TOP_N_MAX, intError,
   periodeDates, plageLabel, periodeLabel, jourEnvoi, nextSendLabel, sendMoment,
   Card, ErrorLine, Switch, EmailListField, Segmented, DeviceToggle, LayoutBanner,
-  usePreviewHeight, GUIDE as FINANCE_GUIDE, E, EMAIL_FONT, capFirst, Dash, TextLine, PreviewSection, BlockTitle, Small, Lines,
+  usePreviewHeight, GUIDE as FINANCE_GUIDE, E, EMAIL_FONT, capFirst, Dash, TextLine, PreviewSection, BlockTitle, Small,
 } from './WizardFinanceView';
 
 /**
@@ -118,7 +118,7 @@ const STEP_GUIDE: Record<number, { title: string; text: string }> = {
 };
 const FOCUS_TO_PART: Record<string, string> = {
   periode: 'meta', comparaison: 'meta', ecart: 'ecarts', sante: 'sante', priorites: 'lecture', signaux: 'signaux', decisions: 'decisions',
-  recipients: 'meta', cc: 'meta', ton: 'lecture', consigne: 'lecture', sources: 'sources',
+  recipients: 'meta', cc: 'meta', ton: 'lecture', consigne: 'lecture',
 };
 
 /**
@@ -489,15 +489,7 @@ const DgReport: React.FC<{ c: DgPreviewConfig; highlight: string | null; compact
           ))}
         </PreviewSection>
 
-        <PreviewSection hl={highlight === 'sources'}>
-          <BlockTitle>État des sources</BlockTitle>
-          <Lines rows={SOURCES.filter((s) => c.sources[s.key]).map((s) => [
-            s.label, <span key="v" style={{ fontSize: '12px', fontWeight: 600, color: E.muted }}>Disponible ou indisponible, à l’envoi</span>,
-            s.key === 'recouvrement' ? <Small key="r">État à la date du jour, sans relance envoyée</Small> : undefined,
-          ] as [React.ReactNode, React.ReactNode, React.ReactNode?])} />
-          <Small style={{ marginTop: '6px' }}>Si une source est indisponible ou partielle, elle est signalée ici ; le reste du rapport part quand même.</Small>
-        </PreviewSection>
-
+        {/* No « État des sources » block, as in the email: each source's state stays in the saved result and the log. */}
         <p style={{ margin: '26px 0 0', paddingTop: '12px', borderTop: `1px solid ${E.rule}`, fontSize: '12px', lineHeight: 1.6, color: E.muted }}>
           Chiffres calculés par les agents VMIND de chaque domaine à partir de votre logiciel de gestion, sans intelligence artificielle. La lecture est rédigée à partir de ces seuls chiffres.
         </p>
