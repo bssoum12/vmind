@@ -9,7 +9,6 @@ import {
   ChevronLeft, 
   ChevronRight, 
   Users, 
-  Download, 
   RefreshCw, 
   Sparkles, 
   Target, 
@@ -26,6 +25,8 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/shared/contexts/ToastContext';
 import { extractLeadMobile, extractCompanyPhone, maskCompanyLogoUrl } from '@/shared/utils/phoneExtractor';
+import { exportSourcingLeads, type ExportFormat } from '@/shared/utils/leadExport';
+import LeadExportMenu from '@/shared/management/components/LeadExportMenu';
 
 interface Lead {
   id: number;
@@ -157,49 +158,14 @@ export default function LeadsView({ leads, onOpenLead, onRefresh }: LeadsViewPro
     setTimeout(() => setIsRefreshing(false), 600);
   };
 
-  const exportCsv = () => {
-    const headers = [
-      'Nom', 'Prénom', 'Email', 'Mobile Direct', 'Standard Entreprise', 
-      'Poste', 'Entreprise', 'Site Web', 'Secteur', 'Industrie', 
-      'Ville', 'Pays', 'LinkedIn URL', 'Effectif', 'Statut Vérification', 
-      'Source', 'Moteur', 'Date de collecte', 'Décideur'
-    ];
-    const rows = filteredLeads.map(l => {
-      const directMobile = extractLeadMobile(l.mobile, l.person_raw) || '';
-      const companyPhone = extractCompanyPhone(l.phone_hq, l.company_raw) || '';
-
-      return [
-        `"${(l.nom || '').replace(/"/g, '""')}"`,
-        `"${(l.prenom || '').replace(/"/g, '""')}"`,
-        `"${(l.email || '').replace(/"/g, '""')}"`,
-        `"${(directMobile || '').replace(/"/g, '""')}"`,
-        `"${(companyPhone || '').replace(/"/g, '""')}"`,
-        `"${(l.poste || '').replace(/"/g, '""')}"`,
-        `"${(l.entreprise || '').replace(/"/g, '""')}"`,
-        `"${(l.domain || '').replace(/"/g, '""')}"`,
-        `"${(l.secteur || '').replace(/"/g, '""')}"`,
-        `"${(l.industry || l.secteur || '').replace(/"/g, '""')}"`,
-        `"${(l.city || '').replace(/"/g, '""')}"`,
-        `"${(l.pays || l.country_code || '').replace(/"/g, '""')}"`,
-        `"${(l.linkedin_url || '').replace(/"/g, '""')}"`,
-        `"${l.employee_count ? l.employee_count : ''}"`,
-        `"${(l.verification_status || '').replace(/"/g, '""')}"`,
-        `"Sourcing IA"`,
-        `"Sourcing IA"`,
-        `"${new Date(l.date_collecte).toLocaleDateString('fr-FR')}"`,
-        `"${l.decision_maker ? 'Oui' : 'Non'}"`
-      ];
-    });
-
-    const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `sourcing_candidats_enrichis_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    showToast('Export CSV enrichi téléchargé avec succès', 'success');
+  const handleExport = (format: ExportFormat) => {
+    const exportedCount = exportSourcingLeads(filteredLeads, format);
+    if (exportedCount === 0) {
+      showToast('Aucun candidat à exporter', 'info');
+      return;
+    }
+    const label = format === 'xlsx' ? 'Excel (.xlsx)' : 'CSV (.csv)';
+    showToast(`Export ${label} téléchargé (${exportedCount} candidat${exportedCount > 1 ? 's' : ''})`, 'success');
   };
 
   return (
@@ -230,13 +196,13 @@ export default function LeadsView({ leads, onOpenLead, onRefresh }: LeadsViewPro
             Actualiser
           </button>
 
-          <button 
-            onClick={exportCsv}
+          <LeadExportMenu
+            onExport={handleExport}
+            count={filteredLeads.length}
+            label={`Exporter (${filteredLeads.length})`}
             className="btn-export"
-          >
-            <Download size={14} />
-            Exporter CSV
-          </button>
+            icon="download"
+          />
         </div>
       </div>
 

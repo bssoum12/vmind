@@ -5,14 +5,46 @@ import { useKpis } from "../../../shared/contexts/KpiCacheContext";
 import { SkeletonLoader } from "@/components/vmind/SkeletonLoader";
 import { KPI_THEME, kpiHeaderStyle } from "./kpiCardTheme";
 
+interface RawUnpaidInterval {
+  tranche_ordre?: number | string;
+  key?: string;
+  label?: string;
+  color?: string;
+  amount: number;
+  amountFormatted?: string;
+  percentage: number;
+  nbClients: number;
+}
+
 interface UnpaidInterval {
+  tranche_ordre?: number;
   key: string;
   label: string;
   color: string;
   amount: number;
-  amountFormatted: string;
+  amountFormatted?: string;
   percentage: number;
   nbClients: number;
+}
+
+export const VFIN_AGING_BUCKETS: Record<number, { key: string; label: string; color: string }> = {
+  1: { key: "plus_90", label: "> 90 jours", color: "var(--red)" },
+  2: { key: "61_90", label: "60 - 90 jours", color: "#FF7A00" },
+  3: { key: "31_60", label: "30 - 60 jours", color: "#FFD05B" },
+  4: { key: "0_30", label: "1 - 30 jours", color: "var(--green)" },
+  5: { key: "autre", label: "Non classé", color: "#94A3B8" },
+};
+
+export function normalizeUnpaidInterval(raw: RawUnpaidInterval): UnpaidInterval {
+  const orderNum = Number(raw.tranche_ordre);
+  const bucket = VFIN_AGING_BUCKETS[orderNum] ?? VFIN_AGING_BUCKETS[5];
+  return {
+    ...raw,
+    tranche_ordre: Number.isFinite(orderNum) && orderNum > 0 ? orderNum : undefined,
+    key: typeof raw.key === "string" && raw.key.trim() ? raw.key : bucket.key,
+    label: typeof raw.label === "string" && raw.label.trim() ? raw.label : bucket.label,
+    color: typeof raw.color === "string" && raw.color.trim() ? raw.color : bucket.color,
+  };
 }
 
 interface VfinOverdueCardProps {
@@ -33,7 +65,8 @@ export const VfinOverdueCard: React.FC<VfinOverdueCardProps> = ({ activeAgentId 
   const toolData = agentData.impayes || {}; // bloc propre à la carte (skill vfin-kpis)
 
   const summary = toolData.ok && toolData.summary ? toolData.summary : null;
-  const intervals: UnpaidInterval[] = toolData.intervals || toolData.data?.intervals || [];
+  const rawIntervals: RawUnpaidInterval[] = toolData.intervals || toolData.data?.intervals || [];
+  const intervals: UnpaidInterval[] = rawIntervals.map(normalizeUnpaidInterval);
 
   const totalImpayes = Number(summary?.montant_total ?? 0) || 0;
   const nbClients = Number(summary?.nb_clients ?? 0) || 0;

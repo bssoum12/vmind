@@ -15,6 +15,8 @@ import { getAgents } from '@/shared/api/n8n-api';
 import { useToast } from '@/shared/contexts/ToastContext';
 import { LiveAgent } from '../../agents/AgentsView';
 import { extractLeadMobile, extractCompanyPhone, maskCompanyLogoUrl } from '@/shared/utils/phoneExtractor';
+import { exportProspectLeads, type ExportFormat } from '@/shared/utils/leadExport';
+import LeadExportMenu from '@/shared/management/components/LeadExportMenu';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ;
 
@@ -853,56 +855,19 @@ export default function LeadsView({ leads, threshold, onOpenLead, onRefresh, isN
     }
   };
 
-  // Export CSV
-  const exportToCSV = () => {
+  // Export Excel (.xlsx) / CSV (.csv)
+  const handleExportLeads = (format: ExportFormat) => {
     const leadsToExport = selectedLeadIds.length > 0
       ? sortedLeads.filter(l => selectedLeadIds.includes(l.id))
       : sortedLeads;
 
-    const headers = [
-      'Nom', 'Prénom', 'Email', 'Poste', 'Bio Headline', 'Entreprise', 'Site Web',
-      'Secteur / Industrie', 'Effectif', 'Ville', 'Pays', 'Mobile Direct',
-      'Standard Entreprise', 'Profil LinkedIn', 'Source', 'Statut', 'Score',
-      'Potentiel', 'Emails Envoyés', 'Date Collecte'
-    ];
-    const rows = leadsToExport.map((lead) => {
-      const directMobile = extractLeadMobile(lead.mobile, lead.person_raw) || '';
-      const companyPhone = extractCompanyPhone(lead.phone_hq, lead.company_raw) || '';
-      return [
-        lead.nom,
-        lead.prenom,
-        lead.email,
-        lead.poste || '',
-        lead.headline || '',
-        lead.entreprise || '',
-        lead.domain || '',
-        lead.industry || lead.secteur || '',
-        lead.employee_count || lead.taille_ent || '',
-        lead.city || '',
-        lead.pays || '',
-        directMobile,
-        companyPhone,
-        lead.linkedin_url || '',
-        lead.sourcing_provider ? 'Sourcing IA' : lead.source,
-        lead.statut,
-        lead.score !== null ? lead.score : '',
-        lead.potentiel || '',
-        lead.agent_emails_count ?? lead.emails_count ?? 0,
-        lead.date_collecte
-      ];
-    });
-
-    const csvContent =
-      'data:text/csv;charset=utf-8,\uFEFF' +
-      [headers.join(','), ...rows.map(e => e.map(val => `"${val.toString().replace(/"/g, '""')}"`).join(','))].join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `leads_export_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const exportedCount = exportProspectLeads(leadsToExport, format);
+    if (exportedCount === 0) {
+      showToast('Aucun prospect à exporter', 'info');
+      return;
+    }
+    const label = format === 'xlsx' ? 'Excel (.xlsx)' : 'CSV (.csv)';
+    showToast(`Export ${label} téléchargé (${exportedCount} prospect${exportedCount > 1 ? 's' : ''})`, 'success');
   };
 
   // Ingestion Console States
@@ -1532,15 +1497,15 @@ export default function LeadsView({ leads, threshold, onOpenLead, onRefresh, isN
           </div>
         </div>
         <div className="view-header-actions">
-          <button
+          <LeadExportMenu
+            onExport={handleExportLeads}
+            count={selectedLeadIds.length > 0 ? selectedLeadIds.length : sortedLeads.length}
+            label={`Exporter (${selectedLeadIds.length > 0 ? selectedLeadIds.length : sortedLeads.length})`}
             className="btn btn-secondary"
-            onClick={exportToCSV}
+            icon="spreadsheet"
+            prefixNode={renderTutorialArrow(1)}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '0.45rem 0.85rem', fontSize: '0.85rem', whiteSpace: 'nowrap', ...getTabBtnStyle(1) }}
-          >
-            {renderTutorialArrow(1)}
-            <FileSpreadsheet size={15} style={{ flexShrink: 0 }} />
-            <span>Exporter CSV ({selectedLeadIds.length > 0 ? selectedLeadIds.length : sortedLeads.length})</span>
-          </button>
+          />
           <button
             className="btn btn-secondary"
             onClick={handleBulkQualify}
