@@ -265,9 +265,16 @@ function HomeContent() {
 
   // Assistant Mode State
   const [voiceShow, setVoiceShow] = useState(false);
+  const [voiceTranscript, setVoiceTranscript] = useState<{ id: number; text: string } | null>(null);
   const [insertPrompt, setInsertPrompt] = useState<string | undefined>(undefined);
   const { activeAgentId, setActiveAgentId } = useKpis();
   const logs: any[] = [];
+
+  const handleVoiceTranscript = (text: string) => {
+    const cleaned = text.trim();
+    if (!cleaned) return;
+    setVoiceTranscript({ id: Date.now(), text: cleaned });
+  };
 
   const handleInsertPrompt = (text: string) => {
     setInsertPrompt(text);
@@ -628,6 +635,7 @@ function HomeContent() {
           <div className="content assistant-layout" style={{ display: assistantView === 'chat' ? 'flex' : 'none' }}>
             <VmindChat
               initialPrompt={insertPrompt}
+              voiceTranscript={voiceTranscript}
               onOpenVoice={() => setVoiceShow(true)}
               onAgentActive={(id) => {
                 setActiveAgentId(id);
@@ -651,7 +659,11 @@ function HomeContent() {
             <SkillsHub />
           </div>
 
-          <VoiceOverlay show={voiceShow} onClose={() => setVoiceShow(false)} />
+          <VoiceOverlay
+            show={voiceShow}
+            onClose={() => setVoiceShow(false)}
+            onTranscript={handleVoiceTranscript}
+          />
           <GlobalMaxRemindersPopup />
         </main>
       </ConversationsProvider>

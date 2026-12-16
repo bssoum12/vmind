@@ -35,3 +35,5 @@ skills-lock.json
 
 auth_strategy_and_roadmap.md
 ocr*
+public/models/
+public/ort/

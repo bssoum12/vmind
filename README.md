@@ -95,6 +95,7 @@ L'application est accessible sur : **[http://localhost:3000](http://localhost:30
 | **`npm run build`** | Compile l'application pour la production et optimise les bundles. |
 | **`npm run start`** | Lance le serveur de production compilé. |
 | **`npm run lint`** | Analyse le code à la recherche d'erreurs avec ESLint. |
+| **`npm run fetch:whisper`** | Télécharge localement le modèle Whisper quantifié (`public/models/whisper-base/`) et les fichiers WASM ONNX (`public/ort/`) utilisés en repli sur Firefox ou hors-ligne. À exécuter **avant `npm run build`** lors d'un déploiement. |
 
 ---
 

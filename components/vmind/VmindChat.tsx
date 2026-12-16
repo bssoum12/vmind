@@ -12,6 +12,7 @@ import { VMindGuide } from '@/shared/management/components/VMindGuide';
 
 interface VmindChatProps {
   initialPrompt?: string;
+  voiceTranscript?: { id: number; text: string } | null;
   onOpenVoice: () => void;
   clientId?: string;
   onAgentActive?: (agentId: string) => void;
@@ -123,6 +124,7 @@ const extractDraftedSkillMd = (text?: string): string | null => {
 
 export const VmindChat: React.FC<VmindChatProps> = ({
   initialPrompt,
+  voiceTranscript,
   onOpenVoice,
   clientId = "DEMO",
   onAgentActive,
@@ -143,6 +145,11 @@ export const VmindChat: React.FC<VmindChatProps> = ({
   const [draftErrorByMsgId, setDraftErrorByMsgId] = useState<Record<string, string>>({});
   const [isErpConnected, setIsErpConnected] = useState<boolean>(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
+  const [isSecureVoiceContext, setIsSecureVoiceContext] = useState<boolean>(true);
+
+  useEffect(() => {
+    setIsSecureVoiceContext(typeof window === 'undefined' ? true : window.isSecureContext);
+  }, []);
 
   const handleSaveDraftedSkill = async (msgId: string, draftedMd: string) => {
     setSavingDraftMsgId(msgId);
@@ -343,6 +350,32 @@ export const VmindChat: React.FC<VmindChatProps> = ({
       setInput(initialPrompt);
     }
   }, [initialPrompt]);
+
+  // Append dictated speech-to-text into the input box without auto-sending
+  useEffect(() => {
+    const dictated = voiceTranscript?.text?.trim();
+    if (!dictated) return;
+    let nextLength = dictated.length;
+    setInput((prev) => {
+      const next = !prev
+        ? dictated
+        : /\s$/.test(prev)
+          ? `${prev}${dictated}`
+          : `${prev} ${dictated}`;
+      nextLength = next.length;
+      return next;
+    });
+    setTimeout(() => {
+      const el = inputTextareaRef.current;
+      if (el) {
+        el.style.height = '52px';
+        el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+        el.focus();
+        el.setSelectionRange(nextLength, nextLength);
+      }
+      setCursorPos(nextLength);
+    }, 0);
+  }, [voiceTranscript?.id]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -1773,10 +1806,12 @@ export const VmindChat: React.FC<VmindChatProps> = ({
                 border: `1.5px solid ${agentColor}`,
                 boxShadow: `0 0 10px ${agentColor}35, inset 0 0 8px ${agentColor}15`,
                 cursor: isLoading ? 'not-allowed' : 'pointer',
-                opacity: isLoading ? 0.45 : 1,
+                opacity: isLoading || !isSecureVoiceContext ? 0.45 : 1,
               }}
               onClick={onOpenVoice}
               disabled={isLoading}
+              title={isSecureVoiceContext ? 'Dictée vocale (français)' : 'Micro indisponible : connexion non sécurisée'}
+              aria-label={isSecureVoiceContext ? 'Dictée vocale (français)' : 'Micro indisponible : connexion non sécurisée'}
             >
               <svg
                 viewBox="0 0 24 24"
