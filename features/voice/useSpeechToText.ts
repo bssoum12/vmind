@@ -574,7 +574,7 @@ export function useSpeechToText(options: UseSpeechToTextOptions = {}): UseSpeech
   );
 
   const startNativeRecognition = useCallback(
-    (seq: number) => {
+    async (seq: number) => {
       const Ctor = getNativeSpeechCtor();
       if (!Ctor) {
         void startLocalRecording(seq);
@@ -588,6 +588,43 @@ export function useSpeechToText(options: UseSpeechToTextOptions = {}): UseSpeech
       interimTextRef.current = '';
       switchingToLocalRef.current = false;
       nativeErrorHandledRef.current = false;
+
+      // Ensure microphone permission is resolved BEFORE starting the 4s native
+      // watchdog, so the timer never expires while the user is reading the
+      // browser's "Allow microphone" prompt.
+      if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+        let permState: PermissionState | null = null;
+        try {
+          const perm = await navigator.permissions.query({
+            name: 'microphone' as PermissionName,
+          });
+          permState = perm.state;
+        } catch {
+          // Permissions API for 'microphone' unsupported (e.g. Safari) — proceed directly
+        }
+
+        if (sessionSeqRef.current !== seq || cancelledRef.current) return;
+
+        if (permState === 'denied') {
+          setStatus('error');
+          setError('Accès au microphone refusé. Autorisez le microphone dans votre navigateur.');
+          return;
+        }
+
+        if (permState === 'prompt' && navigator.mediaDevices?.getUserMedia) {
+          setStatus('listening');
+          try {
+            const probeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            probeStream.getTracks().forEach((t) => t.stop());
+          } catch (err) {
+            if (sessionSeqRef.current !== seq || cancelledRef.current) return;
+            setStatus('error');
+            setError(mapMediaErrorToFrench(err));
+            return;
+          }
+          if (sessionSeqRef.current !== seq || cancelledRef.current) return;
+        }
+      }
 
       let recognition: SpeechRecognitionLike;
       try {
@@ -736,7 +773,7 @@ export function useSpeechToText(options: UseSpeechToTextOptions = {}): UseSpeech
     if (chosenEngine === 'local') {
       await startLocalRecording(seq);
     } else {
-      startNativeRecognition(seq);
+      await startNativeRecognition(seq);
     }
   }, [cleanupLocalMedia, cleanupNative, startLocalRecording, startNativeRecognition]);
 
