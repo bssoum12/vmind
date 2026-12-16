@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useRouter } from 'next/navigation';
 import { Button } from '@/shared/management/components/Button';
 import { useToast } from '@/shared/contexts/ToastContext';
 import { getBrowserTimezone } from '@/shared/utils/timezone';
@@ -92,7 +91,6 @@ export const WizardSupervisorView: React.FC<WizardSupervisorViewProps> = ({
   agentToEdit,
   initialStep = 1,
 }) => {
-  const router = useRouter();
   const { showToast } = useToast();
   const isEditMode = Boolean(agentToEdit);
 
@@ -390,11 +388,20 @@ export const WizardSupervisorView: React.FC<WizardSupervisorViewProps> = ({
         } catch (e) {
           console.warn('Initial audit notice:', e);
         }
-        router.push(`/supervisor-agent-workspace/${publicUuid}`);
       } else {
-        showToast('Superviseur déployé avec succès dans vos agents.', 'ok');
-        router.push('/?view=agents');
+        showToast(
+          isEditMode
+            ? 'Modifications enregistrées avec succès.'
+            : 'Superviseur déployé avec succès dans vos agents.',
+          'ok'
+        );
       }
+
+      if (typeof window !== 'undefined') {
+        sessionStorage.removeItem('vmind_wizard_return_url');
+        sessionStorage.setItem('vmind_wizard_prev_view', 'agents');
+      }
+      onCancel();
     } catch (err: any) {
       console.error('Supervisor deployment failed:', err);
       showToast(err.message || 'Échec du déploiement du superviseur', 'err');
