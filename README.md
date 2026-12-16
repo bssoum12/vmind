@@ -103,4 +103,9 @@ L'application est accessible sur : **[http://localhost:3000](http://localhost:30
 
 Le frontend est conçu pour être déployé sur **[Vercel](https://vercel.com/)** ou sur un conteneur Node.js indépendant :
 1. Définir les variables d'environnement dans l'interface Vercel (`NEXT_PUBLIC_API_URL`, etc.).
-2. S'assurer que le backend autorise l'URL du frontend dans sa variable `ALLOWED_ORIGINS` (voir `Vmind_Backend/.env`).
+2. Configurer la commande de build (**Build Command**) sur :
+   ```bash
+   npm run fetch:whisper && npm run build
+   ```
+   *(Télécharge le modèle vocal local `whisper-base` et le moteur WASM dans `public/models/` et `public/ort/` avant la compilation ; ces binaires ne sont pas versionnés dans Git).*
+3. S'assurer que le backend autorise l'URL du frontend dans sa variable `ALLOWED_ORIGINS` (voir `Vmind_Backend/.env`).
