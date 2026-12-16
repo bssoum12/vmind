@@ -581,7 +581,7 @@ export const SupervisorWorkspace: React.FC<SupervisorWorkspaceProps> = ({
         }}
       >
         <div className="header-left">
-          <button className="back-btn" onClick={() => router.push('/')} title="Retour à l'accueil">
+          <button className="back-btn" onClick={() => router.push('/?view=agents')} title="Retour à Mes Agents">
             <ArrowLeft size={16} />
           </button>
           <div className="agent-title-block">
