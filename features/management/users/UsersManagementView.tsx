@@ -15,6 +15,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { useToast } from '@/shared/contexts/ToastContext';
+import { QuotaCell, QuotaTotal, useQuotaOverview } from '@/features/quota/QuotaOverview';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL;
 
@@ -48,6 +49,7 @@ interface UserStats {
 
 export const UsersManagementView: React.FC = () => {
   const { showToast } = useToast();
+  const { data: quota, failed: quotaFailed, refresh: refreshQuota } = useQuotaOverview();
 
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [stats, setStats] = useState<UserStats | null>(null);
@@ -142,6 +144,7 @@ export const UsersManagementView: React.FC = () => {
 
   const handleRefresh = () => {
     fetchStats();
+    refreshQuota();
     fetchUsers(page);
   };
 
@@ -271,6 +274,8 @@ export const UsersManagementView: React.FC = () => {
           <span>Actualiser</span>
         </button>
       </div>
+
+      <QuotaTotal data={quota} failed={quotaFailed} />
 
       {/* ─── Cartes KPIs de Synthèse ─── */}
       <div
@@ -537,19 +542,20 @@ export const UsersManagementView: React.FC = () => {
                 <th style={{ padding: '14px 18px', color: '#94A3B8', fontWeight: 700, textTransform: 'uppercase', fontSize: '10px' }}>Rôle & Tenant</th>
                 <th style={{ padding: '14px 18px', color: '#94A3B8', fontWeight: 700, textTransform: 'uppercase', fontSize: '10px' }}>Statut & Présence</th>
                 <th style={{ padding: '14px 18px', color: '#94A3B8', fontWeight: 700, textTransform: 'uppercase', fontSize: '10px' }}>Dernière Activité</th>
+                {quota && <th style={{ padding: '14px 18px', color: '#94A3B8', fontWeight: 700, textTransform: 'uppercase', fontSize: '10px' }}>Budget du mois</th>}
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={4} style={{ padding: '40px', textAlign: 'center', color: '#94A3B8' }}>
+                  <td colSpan={quota ? 5 : 4} style={{ padding: '40px', textAlign: 'center', color: '#94A3B8' }}>
                     <RefreshCw size={24} className="spin" style={{ margin: '0 auto 10px auto', display: 'block', color: '#00E5C8' }} />
                     Chargement des utilisateurs...
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={4} style={{ padding: '40px', textAlign: 'center', color: '#94A3B8' }}>
+                  <td colSpan={quota ? 5 : 4} style={{ padding: '40px', textAlign: 'center', color: '#94A3B8' }}>
                     Aucun utilisateur trouvé avec ces critères de recherche.
                   </td>
                 </tr>
@@ -682,6 +688,13 @@ export const UsersManagementView: React.FC = () => {
                           </span>
                         </div>
                       </td>
+
+                      {/* Budget du mois */}
+                      {quota && (
+                        <td style={{ padding: '14px 18px' }}>
+                          <QuotaCell data={quota} userId={user.id} />
+                        </td>
+                      )}
                     </tr>
                   );
                 })

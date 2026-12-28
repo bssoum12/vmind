@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { AGENT_TEMPLATES } from '@/shared/management/constants/data';
 import { getAgents, getMarketplaceStats } from '@/shared/api/n8n-api';
+import { BudgetBlock } from '@/features/quota/BudgetBlock';
 
 interface SidebarProps {
   currentView: string;
@@ -226,6 +227,7 @@ export const ManagementSidebar: React.FC<SidebarProps> = ({ currentView, onNavig
       })}
 
       <div className="sidebar-footer">
+        <BudgetBlock />
         <div className="stats-row">
           <span
             className="stats-label"

@@ -1,14 +1,9 @@
-export type SkillScope = 'GLOBAL' | 'ERP' | 'TENANT' | 'USER';
-export type SkillKind = 'style' | 'method';
+// Codes of the reference tables (GET /api/skills/reference). The allowed values and their rules
+// are read from those lists (columns admin_only, is_system, n8n_code, precedence, requires_*), never written here.
+export type SkillScope = string;
+export type SkillKind = string;
+export type SkillCategory = string;
 export type SkillKpiAgent = 'VDATA' | 'VFIN' | 'VSELL' | 'VBUY' | 'VMOVE' | 'VSTOCK';
-export type SkillCategory =
-  | 'finance'
-  | 'commercial'
-  | 'operations'
-  | 'achats'
-  | 'logistique'
-  | 'productivite'
-  | 'autre';
 
 export interface InstalledSkillItem {
   id: number;
@@ -32,6 +27,8 @@ export interface InstalledSkillItem {
   has_lower_scope_default: boolean;
   is_personal_owner: boolean;
   source: 'ui' | 'catalog';
+  // Administrateurs seulement : skill système, actif pour tous (jamais envoyé aux autres utilisateurs)
+  is_system?: boolean;
 }
 
 export interface SkillDetail extends InstalledSkillItem {
@@ -44,7 +41,7 @@ export interface SkillDetail extends InstalledSkillItem {
 export interface DiscoverSkillItem {
   id: number;
   slug: string;
-  scope: 'GLOBAL' | 'ERP';
+  scope: SkillScope;
   erp_type: string | null;
   erp_types?: string[];
   title: string;
@@ -56,6 +53,7 @@ export interface DiscoverSkillItem {
   version: number;
   enabled: boolean;
   source: 'ui' | 'catalog';
+  is_system?: boolean;
   updated_at?: string;
 }
 
@@ -212,6 +210,134 @@ export function fetchSkillLimits(): Promise<SkillLimits | null> {
   return skillLimitsRequest;
 }
 
+export interface SkillCategoryRef {
+  id: number;
+  code: string;
+  label: string;
+  sort_order: number;
+  active: boolean;
+}
+
+export interface SkillKindRef {
+  id: number;
+  code: string;
+  label: string;
+  admin_only: boolean;
+  is_system: boolean;
+  n8n_code: string;
+  sort_order: number;
+}
+
+export interface SkillScopeRef {
+  id: number;
+  code: string;
+  label: string;
+  precedence: number;
+  admin_only: boolean;
+  requires_owner: boolean;
+  requires_tenant: boolean;
+  requires_erp: boolean;
+}
+
+/** The 3 reference lists: categories (by sort_order), types (by sort_order), scopes (by precedence, lowest first). */
+export interface SkillReference {
+  categories: SkillCategoryRef[];
+  kinds: SkillKindRef[];
+  scopes: SkillScopeRef[];
+}
+
+let skillReference: SkillReference | null = null;
+let skillReferenceRequest: Promise<SkillReference | null> | null = null;
+
+/** Loads the reference lists once per page; null when the backend cannot be reached. */
+export function fetchSkillReference(): Promise<SkillReference | null> {
+  if (!skillReferenceRequest) {
+    skillReferenceRequest = fetch(`${getBaseUrl()}/api/skills/reference`, { credentials: 'include' })
+      .then(async (res) => {
+        const data = await res.json();
+        return res.ok && data.ok && Array.isArray(data.kinds) && Array.isArray(data.scopes) && Array.isArray(data.categories)
+          ? ({ categories: data.categories, kinds: data.kinds, scopes: data.scopes } as SkillReference)
+          : null;
+      })
+      .catch(() => null)
+      .then((reference) => {
+        if (!reference) skillReferenceRequest = null;
+        skillReference = reference ?? skillReference;
+        return reference;
+      });
+  }
+  return skillReferenceRequest;
+}
+
+/** The reference lists already loaded, or null. Components re-render through useSkillReference once they arrive. */
+export const loadedSkillReference = (): SkillReference | null => skillReference;
+
+export const kindRef = (code: string | null | undefined) => skillReference?.kinds.find((k) => k.code === code);
+export const scopeRef = (code: string | null | undefined) => skillReference?.scopes.find((s) => s.code === code);
+export const categoryRef = (code: string | null | undefined) => skillReference?.categories.find((c) => c.code === code);
+
+/** Rules of a type or a scope, read from its row. An unknown code is treated as reserved to administrators. */
+export const kindIsAdminOnly = (code: string | null | undefined) => kindRef(code)?.admin_only ?? true;
+export const kindIsSystem = (code: string | null | undefined) => kindRef(code)?.is_system ?? false;
+export const scopeIsAdminOnly = (code: string | null | undefined) => scopeRef(code)?.admin_only ?? true;
+export const scopeRequiresOwner = (code: string | null | undefined) => scopeRef(code)?.requires_owner ?? false;
+export const scopeRequiresTenant = (code: string | null | undefined) => scopeRef(code)?.requires_tenant ?? false;
+export const scopeRequiresErp = (code: string | null | undefined) => scopeRef(code)?.requires_erp ?? false;
+/** Platform scope: no owner, organisation or ERP required. */
+export const scopeIsPlatform = (code: string | null | undefined) => {
+  const s = scopeRef(code);
+  return Boolean(s && !s.requires_owner && !s.requires_tenant && !s.requires_erp);
+};
+
+/** Display family of a scope, read from its columns: picks the badge colour and short text of a card. */
+export type SkillScopeFamily = 'personal' | 'organisation' | 'erp' | 'platform';
+export const scopeFamily = (code: string | null | undefined): SkillScopeFamily =>
+  scopeRequiresOwner(code) ? 'personal' : scopeRequiresErp(code) ? 'erp' : scopeRequiresTenant(code) ? 'organisation' : 'platform';
+
+/** Defaults read from the columns: the first type a user can choose, the scope a user can choose. */
+export const defaultKindCode = (): SkillKind => skillReference?.kinds.find((k) => !k.admin_only)?.code ?? '';
+export const userScopeCode = (): SkillScope => skillReference?.scopes.find((s) => !s.admin_only)?.code ?? '';
+
+export interface SkillOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+/** Options of the editor's « Catégorie »: active categories, plus the skill's own if it was deactivated. */
+export function categoryOptions(current?: string | null): SkillOption[] {
+  return (skillReference?.categories ?? [])
+    .filter((c) => c.active || c.code === current)
+    .map((c) => ({ value: c.code, label: c.label }));
+}
+
+/** Options of « Type de compétence »: admin_only types only for an administrator, marked as such. */
+export function kindOptions(isAdmin: boolean): SkillOption[] {
+  return (skillReference?.kinds ?? [])
+    .filter((k) => isAdmin || !k.admin_only)
+    .map((k) => ({ value: k.code, label: k.admin_only ? `${k.label} (Administrateur uniquement)` : k.label }));
+}
+
+/** Options of « Portée », highest precedence first; the organisation scope shows the active client. */
+export function scopeOptions(params: {
+  isAdmin: boolean;
+  activeClientId?: string | null;
+  activeErpType?: string | null;
+}): SkillOption[] {
+  const { isAdmin, activeClientId, activeErpType } = params;
+  return [...(skillReference?.scopes ?? [])]
+    .filter((s) => isAdmin || !s.admin_only)
+    .sort((a, b) => b.precedence - a.precedence)
+    .map((s) => ({
+      value: s.code,
+      label: s.requires_tenant && activeClientId ? `${s.label} (${activeClientId})` : s.label,
+      disabled: (s.requires_tenant && !isAdmin && !activeClientId) || (s.requires_erp && !isAdmin && !activeErpType),
+    }));
+}
+
+/** Category given to a skill that names none, as the backend does (SKILL.md without `category`). */
+export const DEFAULT_CATEGORY_CODE: SkillCategory = 'productivite';
+
 export type SkillIssueLevel = 'blocking' | 'warning' | 'info';
 
 export interface SkillIssue {
@@ -294,7 +420,8 @@ export async function updateSkill(
 
 export async function toggleSkill(
   slug: string,
-  options: { enabled: boolean; for?: 'me' | 'tenant'; tenant_key?: string }
+  // 'all' : skill système, pour tous les utilisateurs (administrateur seulement)
+  options: { enabled: boolean; for?: 'me' | 'tenant' | 'all'; tenant_key?: string }
 ): Promise<any> {
   const res = await fetch(`${getBaseUrl()}/api/skills/${encodeURIComponent(slug)}/toggle`, {
     method: 'PATCH',
@@ -360,11 +487,16 @@ export async function rollbackSkillVersion(
   return data.skill;
 }
 
-/** Platform admins: replaces a catalog skill edited in the UI by the newer catalog version (kept in the history). */
-export async function applyCatalogUpdate(id: number): Promise<number> {
+/**
+ * Platform admins: replaces a catalog skill edited in the UI by the newer catalog version (kept in the history).
+ * `reset`: « Réinitialiser » a system skill to the catalog version, even if the catalog has not changed.
+ */
+export async function applyCatalogUpdate(id: number, options: { reset?: boolean } = {}): Promise<number> {
   const res = await fetch(`${getBaseUrl()}/api/skills/${id}/catalog-update`, {
     method: 'POST',
     credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reset: options.reset === true }),
   });
   const data = await res.json();
   if (!res.ok || !data.ok) {

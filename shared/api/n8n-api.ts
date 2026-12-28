@@ -370,6 +370,38 @@ export async function getDirectionSources(): Promise<DirectionSource[]> {
   return Array.isArray(data?.sources) ? data.sources : [];
 }
 
+/** History of a report agent (runs saved by the backend, with the email as sent). Owner of the agent only. */
+export type HistoriqueEnvoi = 'envoye' | 'echec' | 'non_envoye';
+export interface HistoriqueSource { statut: string | null; raison: string; duree_ms: number | null; skill: unknown }
+export interface HistoriqueLigne {
+  id: number; run_id: string; date: string; statut: 'OK' | 'PARTIEL' | 'ERREUR' | string;
+  periode_code: string | null; periode_libelle: string | null; raison: string | null;
+  sources: Record<string, HistoriqueSource>; envoi: HistoriqueEnvoi;
+  de: string | null; a: string[]; cc: string[]; objet: string | null; contenu_conserve: boolean;
+}
+export interface HistoriquePage { page: number; pages: number; total: number; taille_page: number; lignes: HistoriqueLigne[] }
+export interface HistoriqueFiltres { page?: number; du?: string; au?: string; statut?: string; envoi?: string }
+export interface HistoriqueExecution extends HistoriqueLigne { titre: string; html: string | null }
+
+async function lireReponse(res: Response, defaut: string) {
+  if (res.ok) return res.json();
+  const err = await res.json().catch(() => ({}));
+  throw new Error(err.message || err.error || `${defaut} (${res.status})`);
+}
+
+export async function getAgentHistorique(agentUuid: string, filtres: HistoriqueFiltres = {}): Promise<HistoriquePage> {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(filtres)) if (v !== undefined && v !== '' && v !== null) q.set(k, String(v));
+  const res = await secureFetch(`${getBaseUrl()}/api/report-agent/${encodeURIComponent(agentUuid)}/historique?${q}`, { method: "GET", headers: getAuthHeaders() });
+  return lireReponse(res, "Historique indisponible");
+}
+
+export async function getAgentExecution(agentUuid: string, id: number): Promise<HistoriqueExecution> {
+  const res = await secureFetch(`${getBaseUrl()}/api/report-agent/${encodeURIComponent(agentUuid)}/historique/${id}`, { method: "GET", headers: getAuthHeaders() });
+  const data = await lireReponse(res, "Exécution indisponible");
+  return data.execution;
+}
+
 /**
  * Get lead stats for a specific prospect agent
  */

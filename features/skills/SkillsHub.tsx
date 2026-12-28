@@ -27,7 +27,13 @@ import {
   InstalledSkillItem,
   DiscoverSkillItem,
   SkillDetail,
-  SkillScope,
+  type SkillScopeFamily,
+  scopeFamily,
+  scopeRequiresOwner,
+  scopeRequiresErp,
+  scopeRequiresTenant,
+  kindIsAdminOnly,
+  kindIsSystem,
   fetchDiscoverSkills,
   fetchSkillDetail,
   toggleSkill,
@@ -36,38 +42,43 @@ import {
   exportSkillMd,
   exportSkillZip,
   previewSkillImport,
+  applyCatalogUpdate,
 } from '@/shared/api/skills-api';
 import { useSkills } from '@/shared/contexts/SkillsContext';
 import { useConnections } from '@/shared/contexts/ConnectionsContext';
 import { useToast } from '@/shared/contexts/ToastContext';
 import { isVmindAdmin } from '@/shared/utils/isAdmin';
 import { SkillEditor } from './SkillEditor';
-import { SkillDetailView } from './SkillDetailView';
+import { SkillDetailView, SystemSkillBadge } from './SkillDetailView';
+import { useConfirmDialog } from './ConfirmDialog';
+import { kindIcon, kindShortLabel, isMethodLike } from './skill-guided-form';
+import { useSkillReference } from './useSkillReference';
 import './skills-premium.css';
 
+// Badge of a card, by the scope's family (read from the scope's columns)
 const SCOPE_BADGE_META: Record<
-  SkillScope,
+  SkillScopeFamily,
   { label: string; color: string; bg: string; border: string }
 > = {
-  USER: {
+  personal: {
     label: 'Personnel (Moi)',
     color: '#c084fc',
     bg: 'rgba(192, 132, 252, 0.12)',
     border: 'rgba(192, 132, 252, 0.35)',
   },
-  TENANT: {
+  organisation: {
     label: 'Organisation',
     color: '#38bdf8',
     bg: 'rgba(56, 189, 248, 0.12)',
     border: 'rgba(56, 189, 248, 0.35)',
   },
-  ERP: {
+  erp: {
     label: 'ERP',
     color: '#00E5C8',
     bg: 'rgba(0, 229, 200, 0.12)',
     border: 'rgba(0, 229, 200, 0.35)',
   },
-  GLOBAL: {
+  platform: {
     label: 'Plateforme',
     color: '#94a3b8',
     bg: 'rgba(148, 163, 184, 0.12)',
@@ -75,21 +86,16 @@ const SCOPE_BADGE_META: Record<
   },
 };
 
-const CATEGORY_OPTIONS = [
-  { value: 'all', label: 'Toutes les catégories' },
-  { value: 'finance', label: 'Finance & Comptabilité' },
-  { value: 'commercial', label: 'Commercial & Ventes' },
-  { value: 'operations', label: 'Opérations & Exploitation' },
-  { value: 'achats', label: 'Achats & Fournisseurs' },
-  { value: 'logistique', label: 'Logistique & Transport' },
-  { value: 'productivite', label: 'Productivité & Style' },
-  { value: 'autre', label: 'Autre' },
-];
+// Card icon of a style skill, by category code: display only, no rule depends on it
+const CATEGORY_ICONS: Record<string, string> = { finance: '💰', commercial: '📈', logistique: '🚚' };
 
 export const SkillsHub: React.FC = () => {
   const { installedSkills, loading, refreshSkills, handleToggleSkillForMe } = useSkills();
   const { activeConnection } = useConnections();
   const { showToast } = useToast();
+  const [confirm, confirmDialog] = useConfirmDialog();
+  // Reference lists: the cards and filters re-render with the scope and type rules once they are loaded
+  const skillReference = useSkillReference();
 
   const [tab, setTab] = useState<'installed' | 'discover'>('installed');
   const [scopeFilter, setScopeFilter] = useState<'all' | 'mine' | 'shared'>('all');
@@ -204,6 +210,62 @@ export const SkillsHub: React.FC = () => {
       showToast(`Skill /${item.slug} retiré de votre espace (disponible dans le Catalogue).`, 'info');
     } catch (err: any) {
       showToast(err.message || 'Impossible de retirer ce skill de votre espace.', 'error');
+    }
+  };
+
+  // Administrators: the switch of a system skill acts for every user; switched off, it is no longer sent to the chat or the agents
+  const handleToggleSystemSkill = async (slug: string, enabled: boolean): Promise<boolean> => {
+    if (
+      !enabled &&
+      !(await confirm({
+        title: 'Désactiver pour tous',
+        message: `Désactiver le skill système /${slug} pour tous les utilisateurs ?\nIl ne sera plus envoyé au chat ni aux agents. Un agent qui l'utilise en choisira un autre, ou s'arrêtera si aucun ne convient.`,
+        confirmLabel: 'Désactiver pour tous',
+        tone: 'danger',
+      }))
+    ) {
+      return false;
+    }
+    try {
+      await toggleSkill(slug, { enabled, for: 'all' });
+      await refreshSkills();
+      showToast(`Skill système /${slug} ${enabled ? 'activé' : 'désactivé'} pour tous les utilisateurs.`, enabled ? 'success' : 'info');
+      return true;
+    } catch (err: any) {
+      showToast(err.message || 'Impossible de changer l\'état de ce skill système.', 'error');
+      return false;
+    }
+  };
+
+  // Administrators: a system skill is always installed; « Réinitialiser » puts the catalog version back in place of the changes made here
+  const handleResetSystemSkill = async (item: InstalledSkillItem) => {
+    if (
+      !(await confirm({
+        title: 'Réinitialiser ce skill système ?',
+        message:
+          'Remettre la version du catalogue à la place des modifications faites ici ?\nLes modifications restent dans l’historique et peuvent être restaurées.',
+        confirmLabel: 'Réinitialiser',
+      }))
+    ) {
+      return;
+    }
+    try {
+      const version = await applyCatalogUpdate(item.id, { reset: true });
+      await refreshSkills();
+      showToast(`Skill /${item.slug} réinitialisé depuis le catalogue (v${version}).`, 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Réinitialisation impossible.', 'error');
+    }
+  };
+
+  // Administrators: deleting a system skill removes it until the next backend restart, when it comes back from the catalog
+  const handleDeleteSystemSkill = async (item: InstalledSkillItem) => {
+    try {
+      await deleteSkill(item.id);
+      await Promise.all([refreshSkills(), loadDiscover()]);
+      showToast(`Skill système /${item.slug} supprimé : il reviendra du catalogue au prochain redémarrage du serveur.`, 'info');
+    } catch (err: any) {
+      showToast(err.message || 'Impossible de supprimer ce skill.', 'error');
     }
   };
 
@@ -328,8 +390,8 @@ Décrivez ici les instructions spécifiques pour ce skill...
   };
 
   const filteredInstalled = installedSkills.filter((s) => {
-    if (scopeFilter === 'mine' && s.scope !== 'USER') return false;
-    if (scopeFilter === 'shared' && s.scope === 'USER') return false;
+    if (scopeFilter === 'mine' && !scopeRequiresOwner(s.scope)) return false;
+    if (scopeFilter === 'shared' && scopeRequiresOwner(s.scope)) return false;
     if (statusFilter === 'active' && !s.enabled) return false;
     if (statusFilter === 'inactive' && s.enabled) return false;
     if (categoryFilter !== 'all' && s.category !== categoryFilter) return false;
@@ -354,13 +416,19 @@ Décrivez ici les instructions spécifiques pour ce skill...
           initialTab={inspectingTab}
           onBack={() => setInspectingSkill(null)}
           onToggle={async (slug, enabled) => {
-            await handleToggleSkillForMe(slug, enabled);
+            if (inspectingSkill.is_system) {
+              if (!(await handleToggleSystemSkill(slug, enabled))) return;
+            } else {
+              await handleToggleSkillForMe(slug, enabled);
+            }
             setInspectingSkill((prev) => (prev ? { ...prev, enabled } : null));
           }}
           onEdit={(sk) => handleOpenEditOrCustomize(sk, 'edit')}
           onCustomize={(sk) => handleOpenEditOrCustomize(sk, 'customize')}
           onDelete={async (sk) => {
-            if (sk.is_personal_owner && !sk.has_lower_scope_default) {
+            if (sk.is_system) {
+              await handleDeleteSystemSkill(sk as any);
+            } else if (sk.is_personal_owner && !sk.has_lower_scope_default) {
               await handleDeletePersonalSkill(sk as any);
             } else {
               await handleRemoveFromSpace(sk as any);
@@ -417,6 +485,7 @@ Décrivez ici les instructions spécifiques pour ce skill...
       }}
     >
       <div className="sk-ambient" />
+      {confirmDialog}
       <div className="sk-grid-bg" />
 
       <div
@@ -743,7 +812,7 @@ Décrivez ici les instructions spécifiques pour ce skill...
                 gap: '6px',
               }}
             >
-              {installedSkills.filter((s) => s.kind === 'method' || s.scope === 'ERP').length}
+              {installedSkills.filter((s) => (isMethodLike(s.kind) && !kindIsSystem(s.kind)) || scopeRequiresErp(s.scope)).length}
               <span
                 className="sk-stat-hint"
                 style={{
@@ -796,7 +865,7 @@ Décrivez ici les instructions spécifiques pour ce skill...
                 gap: '6px',
               }}
             >
-              {installedSkills.filter((s) => s.scope === 'USER').length}
+              {installedSkills.filter((s) => scopeRequiresOwner(s.scope)).length}
               <span
                 className="sk-stat-hint"
                 style={{
@@ -1192,8 +1261,9 @@ Décrivez ici les instructions spécifiques pour ce skill...
                   cursor: 'pointer',
                 }}
               >
-                {CATEGORY_OPTIONS.map((c) => (
-                  <option key={c.value} value={c.value}>
+                <option value="all">Toutes les catégories</option>
+                {(skillReference?.categories ?? []).map((c) => (
+                  <option key={c.code} value={c.code}>
                     {c.label}
                   </option>
                 ))}
@@ -1224,29 +1294,17 @@ Décrivez ici les instructions spécifiques pour ce skill...
         ) : (
           <div className="sk-grid">
             {filteredInstalled.map((skill) => {
-              const badge = SCOPE_BADGE_META[skill.scope] || SCOPE_BADGE_META.GLOBAL;
+              const badge = SCOPE_BADGE_META[scopeFamily(skill.scope)];
               const canEditDirectly = skill.is_personal_owner || isAdmin;
-              const canCustomizeForSelf = !skill.is_personal_owner && (skill.kind === 'style' || isAdmin);
+              // A system skill always applies in its platform version: no personal copy.
+              // A user customizes only a type they can choose themselves (not admin_only).
+              const canCustomizeForSelf = !skill.is_personal_owner && !skill.is_system && (!kindIsAdminOnly(skill.kind) || isAdmin);
 
-              const accentColor =
-                skill.scope === 'USER'
-                  ? '#c084fc'
-                  : skill.scope === 'ERP'
-                  ? '#00E5C8'
-                  : skill.scope === 'TENANT'
-                  ? '#38bdf8'
-                  : '#94a3b8';
+              const accentColor = badge.color;
 
-              const monogram =
-                skill.kind === 'method'
-                  ? '⚡'
-                  : skill.category === 'finance'
-                  ? '💰'
-                  : skill.category === 'commercial'
-                  ? '📈'
-                  : skill.category === 'logistique'
-                  ? '🚚'
-                  : '✨';
+              const monogram = isMethodLike(skill.kind)
+                ? kindIcon(skill.kind)
+                : CATEGORY_ICONS[skill.category] ?? '✨';
 
               return (
                 <div
@@ -1290,8 +1348,8 @@ Décrivez ici les instructions spécifiques pour ce skill...
                           }}
                         />
                         {badge.label}
-                        {skill.scope === 'ERP' && skill.erp_type ? ` (${skill.erp_type.toUpperCase()})` : ''}
-                        {skill.scope === 'TENANT' && skill.tenant_key ? ` (${skill.tenant_key})` : ''}
+                        {scopeRequiresErp(skill.scope) && skill.erp_type ? ` (${skill.erp_type.toUpperCase()})` : ''}
+                        {scopeRequiresTenant(skill.scope) && skill.tenant_key ? ` (${skill.tenant_key})` : ''}
                       </span>
 
                       <span
@@ -1309,14 +1367,20 @@ Décrivez ici les instructions spécifiques pour ce skill...
                           border: '1px solid rgba(148, 163, 184, 0.12)',
                         }}
                       >
-                        {skill.kind === 'method' ? 'Méthode' : 'Style'} · v{skill.version}
+                        {kindShortLabel(skill.kind)} · v{skill.version}
                       </span>
                     </div>
 
-                    {/* Luxury Switch (Rock Solid at top right) */}
+                    {/* Luxury Switch (Rock Solid at top right); on a system skill (admins only) it acts for every user */}
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    {skill.is_system && <SystemSkillBadge />}
                     <label
                       className="sk-switch"
-                      title={skill.enabled ? 'Désactiver pour moi' : 'Activer pour moi'}
+                      title={
+                        skill.is_system
+                          ? (skill.enabled ? 'Désactiver pour tous les utilisateurs' : 'Activer pour tous les utilisateurs')
+                          : (skill.enabled ? 'Désactiver pour moi' : 'Activer pour moi')
+                      }
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -1328,7 +1392,11 @@ Décrivez ici les instructions spécifiques pour ce skill...
                       <input
                         type="checkbox"
                         checked={skill.enabled}
-                        onChange={(e) => handleToggleSkillForMe(skill.slug, e.target.checked)}
+                        onChange={(e) =>
+                          skill.is_system
+                            ? handleToggleSystemSkill(skill.slug, e.target.checked)
+                            : handleToggleSkillForMe(skill.slug, e.target.checked)
+                        }
                         style={{ display: 'none' }}
                       />
                       <span
@@ -1370,6 +1438,7 @@ Décrivez ici les instructions spécifiques pour ce skill...
                         {skill.enabled ? 'Actif' : 'Inactif'}
                       </span>
                     </label>
+                    </span>
                   </div>
 
                   {/* ÉTAGE 2 : CARTOUCHE CENTRALE (SEULE ZONE AVEC 3D FLIP) */}
@@ -1574,7 +1643,23 @@ Décrivez ici les instructions spécifiques pour ce skill...
                         <span className="sk-foot-ext">ZIP</span>
                       </button>
 
-                      {skill.is_personal_owner && !skill.has_lower_scope_default ? (
+                      {skill.is_system ? (
+                        <button
+                          type="button"
+                          className="sk-foot-btn is-warn"
+                          onClick={() => handleResetSystemSkill(skill)}
+                          disabled={skill.source !== 'ui'}
+                          title={
+                            skill.source === 'ui'
+                              ? 'Réinitialiser : remettre la version du catalogue à la place des modifications faites ici'
+                              : 'Déjà la version du catalogue : rien à réinitialiser'
+                          }
+                          aria-label="Réinitialiser depuis le catalogue"
+                        >
+                          <RotateCcw size={13} />
+                          <span>Réinitialiser</span>
+                        </button>
+                      ) : skill.is_personal_owner && !skill.has_lower_scope_default ? (
                         <button
                           type="button"
                           className="sk-foot-btn is-danger"
@@ -1622,9 +1707,9 @@ Décrivez ici les instructions spécifiques pour ce skill...
       ) : (
         <div className="sk-grid">
           {discoverList.map((item) => {
-            const badge = SCOPE_BADGE_META[item.scope] || SCOPE_BADGE_META.GLOBAL;
-            const accentColor = item.scope === 'ERP' ? '#00E5C8' : '#38bdf8';
-            const monogram = item.kind === 'method' ? '⚡' : '✨';
+            const badge = SCOPE_BADGE_META[scopeFamily(item.scope)];
+            const accentColor = scopeRequiresErp(item.scope) ? '#00E5C8' : '#38bdf8';
+            const monogram = kindIcon(item.kind);
 
             return (
               <div
@@ -1686,7 +1771,7 @@ Décrivez ici les instructions spécifiques pour ce skill...
                         border: '1px solid rgba(148, 163, 184, 0.12)',
                       }}
                     >
-                      {item.kind === 'method' ? 'Méthode' : 'Style'} · v{item.version}
+                      {kindShortLabel(item.kind)} · v{item.version}
                     </span>
                   </div>
 
@@ -1863,7 +1948,7 @@ Décrivez ici les instructions spécifiques pour ce skill...
                       <span>{(item.references?.length ?? 0) + 1}</span>
                     </button>
 
-                    {(item.kind === 'style' || isAdmin) && (
+                    {(!kindIsAdminOnly(item.kind) || isAdmin) && (
                       <button
                         type="button"
                         className="sk-foot-btn"

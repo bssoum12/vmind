@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "fetch:whisper": "node scripts/fetch-whisper-model.mjs"
+    "fetch:whisper": "node scripts/fetch-whisper-model.mjs",
+    "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"shared/**/*.test.ts\""
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.2",
