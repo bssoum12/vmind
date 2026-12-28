@@ -36,11 +36,43 @@ import {
   applyCatalogUpdate,
   exportSkillMd,
   exportSkillZip,
+  kindIsSystem,
+  scopeIsPlatform,
+  scopeRequiresErp,
+  scopeRequiresOwner,
+  scopeRequiresTenant,
 } from '@/shared/api/skills-api';
+import { useSkillReference } from './useSkillReference';
 import { useToast } from '@/shared/contexts/ToastContext';
 import { useConnections } from '@/shared/contexts/ConnectionsContext';
 import { useConfirmDialog } from './ConfirmDialog';
+import { kindIcon, kindShortLabel, isMethodLike } from './skill-guided-form';
 import './skills-premium.css';
+
+/** Administrators only: a system skill is always active for every user, with no switch to turn it off. */
+export function SystemSkillBadge() {
+  return (
+    <span
+      className="sk-badge"
+      title="Skill système : toujours actif pour tous les utilisateurs, invisible pour eux. Seuls les administrateurs le voient et le modifient."
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '6px',
+        padding: '3px 10px',
+        borderRadius: '99px',
+        fontSize: '11px',
+        fontWeight: 700,
+        color: '#fbbf24',
+        background: 'rgba(251, 191, 36, 0.10)',
+        border: '1px solid rgba(251, 191, 36, 0.35)',
+        whiteSpace: 'nowrap',
+      }}
+    >
+      🛡️ Système · actif pour tous
+    </span>
+  );
+}
 
 interface SkillDetailViewProps {
   skill: SkillDetail;
@@ -77,6 +109,8 @@ export const SkillDetailView: React.FC<SkillDetailViewProps> = ({
   const { showToast } = useToast();
   const { activeConnection } = useConnections();
   const [confirm, confirmDialog] = useConfirmDialog();
+  // Scope and type rules are read from the reference lists; re-render once they are loaded
+  const skillReference = useSkillReference();
 
   const [activeTab, setActiveTab] = useState<'apercu' | 'contenu' | 'skills' | 'connecteurs'>(initialTab);
   const [selectedFilePath, setSelectedFilePath] = useState<string>('/SKILL.md');
@@ -310,13 +344,21 @@ export const SkillDetailView: React.FC<SkillDetailViewProps> = ({
             'Connecteur ERP TraLIS dédié à la logistique, transit, gestion commerciale et facturation.',
           adapterFile: '/references/adaptateurs/tralis.md',
           tools: [
-            'get_kpi_dashboard',
-            'get_factures_vente',
             'get_dossiers',
-            'get_overdue_alerts',
-            'get_aged_balance',
-            'get_customer_profile',
-            'get_delivery_rate',
+            'get_rentabilite_dossiers',
+            'get_expeditions',
+            'get_tiers',
+            'get_cotations',
+            'get_balance_client',
+            'get_factures_clients_impayees',
+            'get_factures_vente',
+            'get_invoice_pdf',
+            'get_tresorerie',
+            'get_factures_achats',
+            'get_commandes_achat',
+            'get_balance_fournisseur',
+            'get_kpi_commercial',
+            'get_kpi_exploitation',
           ],
           isConnected: activeErp === 'tralis' && activeConnection?.status === 'connected',
         },
@@ -593,17 +635,40 @@ export const SkillDetailView: React.FC<SkillDetailViewProps> = ({
     }
   };
 
+  // « Réinitialiser » a system skill edited here: the catalog version replaces the changes (kept in the history)
+  const handleSystemReset = async () => {
+    if (
+      !(await confirm({
+        title: 'Réinitialiser ce skill système ?',
+        message:
+          'Remettre la version du catalogue à la place des modifications faites ici ?\nLes modifications restent dans l’historique et peuvent être restaurées.',
+        confirmLabel: 'Réinitialiser',
+      }))
+    ) {
+      return;
+    }
+    try {
+      const version = await applyCatalogUpdate(skill.id, { reset: true });
+      await onSkillUpdated();
+      showToast(`Skill réinitialisé depuis le catalogue (v${version}).`, 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Réinitialisation impossible.', 'error');
+    }
+  };
+
   const canEditDirectly = skill.is_personal_owner || isAdmin;
-  const canCustomizeForSelf = !skill.is_personal_owner;
+  // A system skill always applies in its platform version: no personal copy
+  const canCustomizeForSelf = !skill.is_personal_owner && !skill.is_system;
   const canDelete = skill.is_personal_owner || isAdmin;
+  const canResetSystem = isAdmin && Boolean(skill.is_system) && skill.source === 'ui';
 
   // Author label
   const authorLabel = useMemo(() => {
-    if (skill.scope === 'GLOBAL') return 'VMIND Core';
-    if (skill.scope === 'ERP') return `ERP ${skill.erp_type ? skill.erp_type.toUpperCase() : 'Connecté'}`;
-    if (skill.scope === 'TENANT') return `Organisation ${skill.tenant_key || ''}`;
+    if (scopeIsPlatform(skill.scope)) return 'VMIND Core';
+    if (scopeRequiresErp(skill.scope)) return `ERP ${skill.erp_type ? skill.erp_type.toUpperCase() : 'Connecté'}`;
+    if (scopeRequiresTenant(skill.scope)) return `Organisation ${skill.tenant_key || ''}`;
     return 'Skill Personnel';
-  }, [skill]);
+  }, [skill, skillReference]);
 
   // Sample queries extracted from:
   // 1. The main /SKILL.md (currentSnapshot.body_md)
@@ -1198,10 +1263,10 @@ export const SkillDetailView: React.FC<SkillDetailViewProps> = ({
                 background: 'linear-gradient(145deg, rgba(0, 229, 200, 0.16), rgba(0, 229, 200, 0.04))',
                 border: '1px solid rgba(0, 229, 200, 0.35)',
                 boxShadow: '0 8px 24px -10px rgba(0, 229, 200, 0.5)',
-                color: skill.scope === 'USER' ? '#a855f7' : '#00e5c8',
+                color: scopeRequiresOwner(skill.scope) ? '#a855f7' : '#00e5c8',
               }}
             >
-              {skill.kind === 'method' ? '⚡' : '✨'}
+              {kindIcon(skill.kind)}
             </div>
 
             <div style={{ minWidth: 0 }}>
@@ -1247,7 +1312,7 @@ export const SkillDetailView: React.FC<SkillDetailViewProps> = ({
                     border: '1px solid rgba(255, 255, 255, 0.1)',
                   }}
                 >
-                  {skill.kind === 'method' ? 'Méthode' : 'Style'}
+                  {kindShortLabel(skill.kind)}
                 </span>
                 <span
                   className="sk-badge"
@@ -1285,14 +1350,27 @@ export const SkillDetailView: React.FC<SkillDetailViewProps> = ({
 
         {/* Right actions: Toggle Switch + Menu */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexShrink: 0 }}>
-          <label className="sk-switch" title={skill.enabled ? 'Désactiver pour moi' : 'Activer pour moi'}>
+          {skill.is_system && <SystemSkillBadge />}
+          {/* On a system skill (shown to admins only) the switch acts for every user */}
+          <label
+            className="sk-switch"
+            title={
+              skill.is_system
+                ? (skill.enabled ? 'Désactiver pour tous les utilisateurs' : 'Activer pour tous les utilisateurs')
+                : (skill.enabled ? 'Désactiver pour moi' : 'Activer pour moi')
+            }
+          >
             <input
               type="checkbox"
               checked={skill.enabled}
               onChange={() => onToggle(skill.slug, !skill.enabled)}
             />
             <span className="sk-switch-track" />
-            <span className="sk-switch-label">{skill.enabled ? 'Actif' : 'Inactif'}</span>
+            <span className="sk-switch-label">
+              {skill.is_system
+                ? (skill.enabled ? 'Actif pour tous' : 'Inactif pour tous')
+                : (skill.enabled ? 'Actif' : 'Inactif')}
+            </span>
           </label>
 
           <div className="sk-menu-wrap" style={{ position: 'relative' }}>
@@ -1427,6 +1505,35 @@ export const SkillDetailView: React.FC<SkillDetailViewProps> = ({
                     >
                       <Edit3 size={15} style={{ color: '#fbbf24', flexShrink: 0 }} />
                       <span>Mettre à jour depuis le catalogue</span>
+                    </button>
+                  )}
+
+                  {canResetSystem && !skill.catalog_update_available && (
+                    <button
+                      type="button"
+                      className="sk-menu-item"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        handleSystemReset();
+                      }}
+                      title="Remet la version du catalogue à la place des modifications faites ici."
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        padding: '9px 12px',
+                        borderRadius: '8px',
+                        background: 'transparent',
+                        border: 'none',
+                        color: '#fbbf24',
+                        fontSize: '13px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                      }}
+                    >
+                      <Edit3 size={15} style={{ color: '#fbbf24', flexShrink: 0 }} />
+                      <span>Réinitialiser</span>
                     </button>
                   )}
 
@@ -1838,7 +1945,7 @@ export const SkillDetailView: React.FC<SkillDetailViewProps> = ({
                           letterSpacing: '0.04em',
                         }}
                       >
-                        {skill.kind === 'method' ? 'Méthode Métier' : 'Style & Restitution'}
+                        {kindIsSystem(skill.kind) ? 'Système' : isMethodLike(skill.kind) ? 'Méthode Métier' : 'Style & Restitution'}
                       </span>
                     </div>
 
@@ -2452,7 +2559,7 @@ export const SkillDetailView: React.FC<SkillDetailViewProps> = ({
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ color: '#94a3b8' }}>Nature opératoire</span>
                       <span style={{ color: '#e2e8f0', fontWeight: 650 }}>
-                        {skill.kind === 'method' ? 'Méthode d\'analyse' : 'Restitution visuelle'}
+                        {isMethodLike(skill.kind) ? 'Méthode d\'analyse' : 'Restitution visuelle'}
                       </span>
                     </div>
 

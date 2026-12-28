@@ -115,8 +115,12 @@ const GENERIC_TEXTS = new Set([
 ]);
 
 const TOOL_DISPLAY_NAMES: Record<string, string> = {
-  'get_kpi_dashboard': 'Tableau de bord',
+  'get_kpi_commercial': 'Indicateurs commerciaux',
+  'get_kpi_exploitation': 'Indicateurs d\'exploitation',
   'get_dossiers': 'Dossiers',
+  'get_rentabilite_dossiers': 'Rentabilité des dossiers',
+  'get_balance_client': 'Balance clients',
+  'get_factures_clients_impayees': 'Factures impayées',
   'get_factures_vente': 'Factures',
 };
 

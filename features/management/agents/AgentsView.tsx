@@ -19,7 +19,7 @@ import { getBrowserTimezone } from '@/shared/utils/timezone';
 import { VMindGuide, VMindGuideArrow, GuideMood } from '@/shared/management/components/VMindGuide';
 import { CyberIcon } from '@/shared/management/components/CyberIcon';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Play, Brain, CheckSquare, ListChecks, SkipForward, Users, Info, ExternalLink, UploadCloud, RefreshCw, LayoutDashboard, FileText, FileSpreadsheet, Sparkles, X } from 'lucide-react';
+import { Play, Brain, CheckSquare, ListChecks, SkipForward, Users, Info, ExternalLink, UploadCloud, RefreshCw, LayoutDashboard, FileText, FileSpreadsheet, Sparkles, X, History } from 'lucide-react';
 import { UpdateDatasetModal } from '@/shared/management/components/UpdateDatasetModal';
 import { ProspectAgentExecutionModal } from './components/ProspectAgentExecutionModal';
 import { SourcingAgentExecutionModal } from './components/SourcingAgentExecutionModal';
@@ -28,6 +28,7 @@ import { SourcingAgentScheduleModal } from './components/SourcingAgentScheduleMo
 import { SupervisorScheduleModal } from './components/SupervisorScheduleModal';
 import { ExploitationAgentScheduleModal } from './components/ExploitationAgentScheduleModal';
 import { DeleteAgentConfirmModal } from './components/DeleteAgentConfirmModal';
+import { AgentHistoriqueModal } from './components/AgentHistoriqueModal';
 import { AGENT_TEMPLATES } from '@/shared/management/constants/data';
 import { useToast } from '@/shared/contexts/ToastContext';
 
@@ -55,6 +56,8 @@ export interface LiveAgent {
   schedule_id?: string;
   agent_id?: number | string;
   uuid?: string;
+  /** Identifiant aléatoire de la base (agents.uuid), jamais le numéro de ligne : historique des rapports. */
+  agent_uuid?: string | null;
   config?: any;
   target_agent_ids?: (number | string)[];
   supervised_agent_ids?: (number | string)[];
@@ -420,6 +423,7 @@ export function AgentsView({ onNavigate, onConfigure }: AgentsViewProps) {
   const [scheduleModalAgent, setScheduleModalAgent] = useState<LiveAgent | null>(null);
   const [deleteModalAgent, setDeleteModalAgent] = useState<LiveAgent | null>(null);
   const [logsModalAgent, setLogsModalAgent] = useState<LiveAgent | null>(null);
+  const [historiqueAgent, setHistoriqueAgent] = useState<LiveAgent | null>(null);
   const [logsData, setLogsData] = useState<any[]>([]);
   const [logsLoading, setLogsLoading] = useState(false);
 
@@ -1559,6 +1563,19 @@ export function AgentsView({ onNavigate, onConfigure }: AgentsViewProps) {
                             </button>
                           )}
 
+                          {/* History of the emailed reports (Direction Générale) */}
+                          {(agent.templateId === 'direction_generale' || agent.run_mode === 'direction_report') && agent.agent_uuid && (
+                            <button
+                              className="row-btn"
+                              onClick={() => setHistoriqueAgent(agent)}
+                              title="Historique des rapports envoyés"
+                              style={{ color: '#00E5C8', borderColor: 'rgba(0,229,200,0.3)', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                            >
+                              <History size={13} style={{ flexShrink: 0 }} />
+                              <span>Historique</span>
+                            </button>
+                          )}
+
                           {/* Delete - Tutorial Step 5 */}
                           <button
                             className="row-btn danger"
@@ -1747,6 +1764,15 @@ export function AgentsView({ onNavigate, onConfigure }: AgentsViewProps) {
             const target = datasetModalAgent;
             await handleRunNow(target);
           }}
+        />
+      )}
+
+      {/* ── HISTORY OF EMAILED REPORTS (Direction Générale) ── */}
+      {historiqueAgent?.agent_uuid && (
+        <AgentHistoriqueModal
+          agentUuid={historiqueAgent.agent_uuid}
+          agentName={historiqueAgent.agent_name}
+          onClose={() => setHistoriqueAgent(null)}
         />
       )}
 

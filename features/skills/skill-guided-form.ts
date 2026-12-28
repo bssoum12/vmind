@@ -1,4 +1,4 @@
-import type { SkillCitations, SkillKind, SkillLimits } from '@/shared/api/skills-api';
+import { kindRef, kindIsSystem, type SkillCitations, type SkillKind, type SkillLimits } from '@/shared/api/skills-api';
 
 export const EXPERT_MODE_STORAGE_KEY = 'vmind.skills.editor.expertMode';
 
@@ -34,20 +34,41 @@ export interface GuidedSection {
   required?: boolean;
 }
 
-// The sections used by the skills of the catalog
-export const GUIDED_SECTIONS: Record<SkillKind, GuidedSection[]> = {
-  style: [
-    { key: 'objectif', title: 'Objectif', required: true },
-    { key: 'structure', title: 'Structure de la réponse' },
-    { key: 'regles', title: 'Règles' },
-  ],
-  method: [
-    { key: 'demarche', title: 'Démarche', required: true },
-    { key: 'definitions', title: 'Définitions' },
-    { key: 'reglesVerite', title: 'Règles de vérité' },
-    { key: 'restitution', title: 'Restitution' },
-  ],
-};
+const METHOD_SECTIONS: GuidedSection[] = [
+  { key: 'demarche', title: 'Démarche', required: true },
+  { key: 'definitions', title: 'Définitions' },
+  { key: 'reglesVerite', title: 'Règles de vérité' },
+  { key: 'restitution', title: 'Restitution' },
+];
+
+const STYLE_SECTIONS: GuidedSection[] = [
+  { key: 'objectif', title: 'Objectif', required: true },
+  { key: 'structure', title: 'Structure de la réponse' },
+  { key: 'regles', title: 'Règles' },
+];
+
+/**
+ * Method-like type: its type goes to n8n as « method » (`n8n_code` of the reference row).
+ * Method and system skills share the method sections and texts.
+ */
+export function isMethodLike(kind: SkillKind): boolean {
+  return kindRef(kind)?.n8n_code === 'method';
+}
+
+/** The sections used by the skills of the catalog, chosen by the type's row. */
+export function guidedSections(kind: SkillKind): GuidedSection[] {
+  return isMethodLike(kind) ? METHOD_SECTIONS : STYLE_SECTIONS;
+}
+
+/** Short label of a skill type, for the badges, chosen by the type's columns. */
+export function kindShortLabel(kind: SkillKind): string {
+  return kindIsSystem(kind) ? 'Système' : isMethodLike(kind) ? 'Méthode' : 'Style';
+}
+
+/** Icon of a skill type, chosen by the type's columns. */
+export function kindIcon(kind: SkillKind): string {
+  return kindIsSystem(kind) ? '🛡️' : isMethodLike(kind) ? '⚡' : '✨';
+}
 
 export type SectionValues = Record<string, string>;
 
@@ -55,7 +76,7 @@ export type SectionValues = Record<string, string>;
  * Writes the sections as Markdown. Only headings are added, and empty sections are left out.
  */
 export function composeBody(kind: SkillKind, title: string, values: SectionValues): string {
-  const sections = GUIDED_SECTIONS[kind]
+  const sections = guidedSections(kind)
     .map((section) => ({ title: section.title, text: (values[section.key] || '').trim() }))
     .filter((section) => section.text)
     .map((section) => `## ${section.title}\n${section.text}`);
@@ -77,7 +98,7 @@ export function parseBody(kind: SkillKind, title: string, body: string, starterB
   for (const part of normalized.split(/^## /m).slice(1)) {
     const lineEnd = part.indexOf('\n');
     const heading = (lineEnd === -1 ? part : part.slice(0, lineEnd)).trim();
-    const section = GUIDED_SECTIONS[kind].find((s) => s.title === heading);
+    const section = guidedSections(kind).find((s) => s.title === heading);
     if (!section || section.key in values) return null;
     values[section.key] = lineEnd === -1 ? '' : part.slice(lineEnd + 1).trim();
   }
@@ -171,9 +192,10 @@ export function loadGuidedBody(
  * Moves the text to the matching sections when the skill type changes, so none of it is lost.
  */
 export function convertSections(from: SkillKind, to: SkillKind, values: SectionValues): SectionValues {
-  if (from === to) return values;
+  // Same sections (method and system): nothing to move
+  if (guidedSections(from) === guidedSections(to)) return values;
   const join = (...parts: Array<string | undefined>) => parts.filter((p) => p?.trim()).join('\n\n');
-  return to === 'method'
+  return guidedSections(to) === METHOD_SECTIONS
     ? { demarche: values.objectif || '', restitution: values.structure || '', reglesVerite: values.regles || '' }
     : {
         objectif: values.demarche || '',
@@ -442,15 +464,18 @@ export function referenceStarter(fileName: string, starters?: SkillLimits['start
 
 /** The headings of a body with nothing under them: the title, then each section of the skill's type. */
 export function sectionSkeleton(kind: SkillKind, title: string): string {
-  const sections = GUIDED_SECTIONS[kind].map((section) => `## ${section.title}\n`);
-  return [`# ${title.trim() || 'Titre'}`, ...sections].join('\n\n');
+  return skeletonOf(guidedSections(kind), title);
+}
+
+function skeletonOf(sections: GuidedSection[], title: string): string {
+  return [`# ${title.trim() || 'Titre'}`, ...sections.map((section) => `## ${section.title}\n`)].join('\n\n');
 }
 
 /** The empty layout of a reference file: a sub-skill gets its header and the method sections, a document its title. */
 export function referenceSkeleton(fileName: string): string {
   if (referenceKind(fileName) === 'subSkill') {
     const folder = fileName.match(SUB_SKILL_FILE)?.[1] ?? 'sous-competence';
-    return `---\nname: ${folder}\ndescription: \n---\n\n${sectionSkeleton('method', folder)}`;
+    return `---\nname: ${folder}\ndescription: \n---\n\n${skeletonOf(METHOD_SECTIONS, folder)}`;
   }
   const baseName = fileName.split('/').pop()?.replace(/\.md$/, '') ?? fileName;
   return `# ${baseName}\n\n## Section\n`;

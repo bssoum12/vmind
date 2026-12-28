@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { IconBox } from '../../components/ui/IconBox';
+import { BudgetBlock } from '../quota/BudgetBlock';
 import { AGENTS } from '../../shared/constants/data';
 import { jwtDecode } from 'jwt-decode';
 import { useConversations } from '../../shared/contexts/ConversationsContext';
@@ -286,6 +287,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ onInsertPrompt, activeAgentId,
           </div>
         );
       })}
+
+      <BudgetBlock pinned />
     </div>
   );
 };

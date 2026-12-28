@@ -17,10 +17,11 @@ interface DeliveryRateKpiProps {
 }
 
 export const DeliveryRateKpi: React.FC<DeliveryRateKpiProps> = ({ activeAgentId }) => {
-  const { kpisByAgent, loadingByAgent, fetchKpis, startDate, endDate, error: globalError, clientId } = useKpis();
+  const { kpisByAgent, loadingByAgent, fetchKpis, startDate, error: globalError } = useKpis();
 
-  const [prevTaux, setPrevTaux] = useState<number | null>(null);
-  const [prevYear, setPrevYear] = useState<number>(new Date().getFullYear() - 1);
+  // Comparaison avec l'année précédente : l'ancien outil get_kpi_dashboard n'existe plus et aucun skill ne la fournit encore.
+  const prevTaux: number | null = null;
+  const prevYear = startDate ? parseInt(startDate.substring(0, 4)) - 1 : new Date().getFullYear() - 1;
 
   const [cardHovered, setCardHovered] = useState(false);
   const [animatedPercent, setAnimatedPercent] = useState(0);
@@ -33,7 +34,7 @@ export const DeliveryRateKpi: React.FC<DeliveryRateKpiProps> = ({ activeAgentId 
 
   // Read current active data from Context
   const agentData = kpisByAgent["vdata"] || kpisByAgent["VDATA"] || {};
-  const toolData = agentData.get_kpi_dashboard || agentData.delivery_rate || agentData.data || agentData || {};
+  const toolData = agentData.delivery_rate || agentData.data || agentData || {};
 
   const kpis = toolData.ok && toolData.kpis ? toolData.kpis : (toolData.data?.kpis || []);
   const details = toolData.details || toolData.data?.details || null;
@@ -53,52 +54,6 @@ export const DeliveryRateKpi: React.FC<DeliveryRateKpiProps> = ({ activeAgentId 
   const effectiveLoading = (loadingByAgent["vdata"] || loadingByAgent["VDATA"]) && !toolData.ok;
   const error = !effectiveLoading && !toolData.ok && globalError ? globalError : "";
   const noData = !effectiveLoading && toolData.ok && kpis.length === 0;
-
-  const fetchPrevYearRate = async () => {
-    try {
-      const baseUrl = process.env.NEXT_PUBLIC_API_URL ;
-      const pYear = parseInt(startDate.substring(0, 4)) - 1;
-      setPrevYear(pYear);
-      const prevStart = `${pYear}${startDate.substring(4)}`;
-      const prevEnd = `${pYear}${endDate.substring(4)}`;
-
-      const prevResponse = await fetch(`${baseUrl}/api/tools/get-kpi-dashboard`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({ 
-          client_id: clientId || 'LOCAL',
-          startDate: prevStart,
-          endDate: prevEnd
-        }),
-      });
-
-      if (prevResponse.ok) {
-        const prevJson = await prevResponse.json();
-        if (prevJson.ok && prevJson.data && prevJson.data.kpis && prevJson.data.kpis.length > 0) {
-          setPrevTaux(prevJson.data.kpis[0].value);
-        } else {
-          setPrevTaux(null);
-        }
-      } else {
-        setPrevTaux(null);
-      }
-    } catch (err: any) {
-      console.warn("Failed to fetch prev year delivery rate:", err);
-      setPrevTaux(null);
-    }
-  };
-
-  useEffect(() => {
-    if (activeAgentId === 'VDATA' && startDate && endDate) {
-      const timer = setTimeout(() => {
-        fetchPrevYearRate();
-      }, 800);
-      return () => clearTimeout(timer);
-    }
-  }, [activeAgentId, startDate, endDate]);
 
   useEffect(() => {
     if (kpi) {

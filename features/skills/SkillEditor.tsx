@@ -32,7 +32,17 @@ import {
   fetchSkillVersions,
   rollbackSkillVersion,
   fetchAvailableTenantsForAdmin,
+  DEFAULT_CATEGORY_CODE,
+  defaultKindCode,
+  userScopeCode,
+  scopeRequiresOwner,
+  scopeRequiresTenant,
+  scopeRequiresErp,
+  categoryOptions,
+  kindOptions,
+  scopeOptions,
 } from '@/shared/api/skills-api';
+import { useSkillReference } from './useSkillReference';
 import { useToast } from '@/shared/contexts/ToastContext';
 import { SkillErpSelector } from './SkillErpSelector';
 import { SkillGuidedFields } from './SkillGuidedFields';
@@ -42,7 +52,7 @@ import { SkillGuidePanel, guideSectionFor, type GuideSectionId } from './SkillGu
 import { useSkillLimits } from './useSkillLimits';
 import {
   EXPERT_MODE_STORAGE_KEY,
-  GUIDED_SECTIONS,
+  guidedSections,
   type CustomBody,
   type SectionValues,
   assembleCustomBody,
@@ -83,16 +93,6 @@ interface SkillEditorProps {
   activeErpType?: string | null;
   activeClientId?: string | null;
 }
-
-const CATEGORIES: Array<{ value: SkillCategory; label: string }> = [
-  { value: 'finance', label: 'Finance & Comptabilité' },
-  { value: 'commercial', label: 'Commercial & Ventes' },
-  { value: 'operations', label: 'Opérations & Exploitation' },
-  { value: 'achats', label: 'Achats & Fournisseurs' },
-  { value: 'logistique', label: 'Logistique & Transport' },
-  { value: 'productivite', label: 'Productivité & Style' },
-  { value: 'autre', label: 'Autre' },
-];
 
 const KPI_AGENT_OPTIONS: Array<{ value: SkillKpiAgent; label: string }> = [
   { value: 'VDATA', label: 'VDATA — Données & Analytics' },
@@ -176,11 +176,14 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
 
   const [slug, setSlug] = useState('');
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<SkillCategory>('productivite');
-  const [kind, setKind] = useState<SkillKind>('style');
+  // Lists and rules of the reference tables; the defaults below are read from their columns
+  const reference = useSkillReference();
+  const referenceReady = Boolean(reference);
+  const [category, setCategory] = useState<SkillCategory>(DEFAULT_CATEGORY_CODE);
+  const [kind, setKind] = useState<SkillKind>(defaultKindCode());
   const [isKpiPanelSkill, setIsKpiPanelSkill] = useState(false);
   const [kpiAgent, setKpiAgent] = useState<SkillKpiAgent>('VDATA');
-  const [scope, setScope] = useState<SkillScope>('USER');
+  const [scope, setScope] = useState<SkillScope>(userScopeCode());
   const [erpTypes, setErpTypes] = useState<string[]>([]);
   const [tenantKey, setTenantKey] = useState<string>(activeClientId || 'DEMO');
   const [description, setDescription] = useState('');
@@ -191,7 +194,7 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
   const [sectionValues, setSectionValues] = useState<SectionValues>({});
   const [customBody, setCustomBody] = useState<CustomBody | null>(null);
   const [freeDescription, setFreeDescription] = useState(false);
-  const [activeSection, setActiveSection] = useState(GUIDED_SECTIONS.style[0].key);
+  const [activeSection, setActiveSection] = useState(guidedSections(defaultKindCode())[0].key);
   const [helpField, setHelpField] = useState<string | null>(null);
   const [referencesJson, setReferencesJson] = useState<Record<string, string>>({});
   const limits = useSkillLimits();
@@ -333,26 +336,29 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
       setDismissedWarnings([]);
     }
 
+    // A user gets the type and scope they can choose (the ones not admin_only)
+    const userKind = defaultKindCode();
+    const userScope = userScopeCode();
     if (initialSkill) {
       setSlug(initialSkill.slug);
       setTitle(initialSkill.title);
-      setCategory(initialSkill.category || 'productivite');
-      setKind(!isAdmin ? 'style' : initialSkill.kind || 'style');
+      setCategory(initialSkill.category || DEFAULT_CATEGORY_CODE);
+      setKind(!isAdmin ? userKind : initialSkill.kind || userKind);
       setIsKpiPanelSkill(Boolean(initialSkill.kpi_agent));
       setKpiAgent((initialSkill.kpi_agent as SkillKpiAgent) || 'VDATA');
 
       if (mode === 'customize') {
-        // Copy-on-Write defaults to USER for regular users, or USER/TENANT for admins
-        setScope('USER');
+        // Copy-on-Write defaults to the personal scope, for users and admins alike
+        setScope(userScope);
       } else {
-        setScope(!isAdmin ? 'USER' : initialSkill.scope || 'USER');
+        setScope(!isAdmin ? userScope : initialSkill.scope || userScope);
       }
 
       setErpTypes(initialSkill.erp_types?.length ? initialSkill.erp_types : initialSkill.erp_type ? [initialSkill.erp_type] : []);
       setTenantKey(initialSkill.tenant_key || activeClientId || 'DEMO');
       setDescription(initialSkill.description || '');
       setBodyMd(initialSkill.body_md || '');
-      const initialKind: SkillKind = !isAdmin ? 'style' : initialSkill.kind || 'style';
+      const initialKind: SkillKind = !isAdmin ? userKind : initialSkill.kind || userKind;
       const sentences = parseDescription(initialSkill.description || '');
       setQuand(sentences?.quand ?? '');
       setPasPour(sentences?.pasPour ?? '');
@@ -360,7 +366,7 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
       const guided = loadGuidedBody(initialKind, initialSkill.title, initialSkill.body_md || '');
       setSectionValues(guided.values);
       setCustomBody(guided.custom);
-      setActiveSection(guided.custom?.sections[0]?.key ?? GUIDED_SECTIONS[initialKind][0].key);
+      setActiveSection(guided.custom?.sections[0]?.key ?? guidedSections(initialKind)[0].key);
       // An imported skill opens as written: its SKILL.md text, not the guided form
       setExpertMode(mode === 'create' || !fitsGuidedForm(initialSkill.references_json) || readStoredExpertMode(accountName));
       const refs = initialSkill.references_json || {};
@@ -371,11 +377,11 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
     } else {
       setSlug('');
       setTitle('');
-      setCategory('productivite');
-      setKind('style');
+      setCategory(DEFAULT_CATEGORY_CODE);
+      setKind(userKind);
       setIsKpiPanelSkill(false);
       setKpiAgent('VDATA');
-      setScope('USER');
+      setScope(userScope);
       setErpTypes([]);
       setTenantKey(activeClientId || 'DEMO');
       setDescription('');
@@ -384,7 +390,7 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
       setSectionValues({});
       setCustomBody(null);
       setFreeDescription(false);
-      setActiveSection(GUIDED_SECTIONS.style[0].key);
+      setActiveSection(guidedSections(userKind)[0].key);
       const startsExpert = readStoredExpertMode(accountName);
       setExpertMode(startsExpert);
       setBodyMd(startsExpert ? limits?.starters.body ?? '' : '');
@@ -392,7 +398,8 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
       setSelectedRefKey(null);
       setVersionComment('');
     }
-  }, [isOpen, initialSkill, mode, isAdmin, accountName, activeErpType, activeClientId]);
+    // referenceReady: the defaults are read again once the reference lists arrive (once per page)
+  }, [isOpen, initialSkill, mode, isAdmin, accountName, activeErpType, activeClientId, referenceReady]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -431,13 +438,13 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
   const descChars = effectiveDescription.trim().length;
   const descWords = effectiveDescription.trim() ? effectiveDescription.trim().split(/\s+/).length : 0;
   const hasForbiddenAngles = effectiveDescription.includes('<') || effectiveDescription.includes('>');
-  const effectiveKind: SkillKind = !isAdmin ? 'style' : kind;
+  const effectiveKind: SkillKind = !isAdmin ? defaultKindCode() : kind;
   const effectiveBody = expertMode
     ? bodyMd
     : customBody
       ? assembleCustomBody(customBody)
       : composeBody(effectiveKind, title, sectionValues);
-  const guidedTabs = customBody ? customBody.sections : GUIDED_SECTIONS[effectiveKind];
+  const guidedTabs = customBody ? customBody.sections : guidedSections(effectiveKind);
   const guidedValues = customBody
     ? Object.fromEntries(customBody.sections.map((s) => [s.key, s.text]))
     : sectionValues;
@@ -449,18 +456,18 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
   const canUseGuidedForm = fitsGuidedForm(referencesJson);
 
   // Shared skills always need a version comment; personal skills from their first change on, for the history
-  const commentRequired = scope !== 'USER' || mode !== 'create';
+  const commentRequired = !scopeRequiresOwner(scope) || mode !== 'create';
   const finalSlug = !expertMode && mode === 'create' ? slugifyTitle(title, limits?.maxSlugLength) : slug.trim().toLowerCase();
   const buildPayload = () => ({
     slug: finalSlug,
     title: title.trim(),
     description: effectiveDescription.trim(),
     category,
-    kind: !isAdmin ? ('style' as SkillKind) : kind,
+    kind: !isAdmin ? defaultKindCode() : kind,
     kpi_agent: isKpiPanelSkill ? kpiAgent : null,
-    scope: !isAdmin ? ('USER' as SkillScope) : scope,
+    scope: !isAdmin ? userScopeCode() : scope,
     erp_types: erpTypes,
-    tenant_key: scope === 'TENANT' ? tenantKey.trim().toUpperCase() : null,
+    tenant_key: scopeRequiresTenant(scope) ? tenantKey.trim().toUpperCase() : null,
     body_md: effectiveBody,
     references_json: referencesJson,
     comment: versionComment.trim() || undefined,
@@ -568,7 +575,7 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
       const guided = loadGuidedBody(effectiveKind, title, bodyMd, limits?.starters.body);
       setSectionValues(guided.values);
       setCustomBody(guided.custom);
-      setActiveSection(guided.custom?.sections[0]?.key ?? GUIDED_SECTIONS[effectiveKind][0].key);
+      setActiveSection(guided.custom?.sections[0]?.key ?? guidedSections(effectiveKind)[0].key);
       if (activeTab === 'references') setActiveTab('general');
     } else {
       setDescription(effectiveDescription);
@@ -582,7 +589,7 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
   const handleKindChange = (nextKind: SkillKind) => {
     if (!customBody) {
       setSectionValues((prev) => convertSections(kind, nextKind, prev));
-      setActiveSection(GUIDED_SECTIONS[nextKind][0].key);
+      setActiveSection(guidedSections(nextKind)[0].key);
     }
     setKind(nextKind);
   };
@@ -600,7 +607,7 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
 
   const handleScopeChange = (nextScope: SkillScope) => {
     setScope(nextScope);
-    if (nextScope === 'ERP' && erpTypes.length === 0 && activeErpType) {
+    if (scopeRequiresErp(nextScope) && erpTypes.length === 0 && activeErpType) {
       setErpTypes([activeErpType.toLowerCase()]);
     }
   };
@@ -741,13 +748,13 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
 
     if (commentRequired && !versionComment.trim()) {
       setErrorMsg(
-        scope !== 'USER'
+        !scopeRequiresOwner(scope)
           ? 'Un commentaire de version est obligatoire pour les portées partagées (TENANT, ERP, GLOBAL).'
           : "Indiquez ce qui a changé : c'est ce qui apparaît dans l'historique de la compétence."
       );
       return;
     }
-    if (scope === 'ERP' && erpTypes.length === 0) {
+    if (scopeRequiresErp(scope) && erpTypes.length === 0) {
       setErrorMsg('Choisissez au moins un ERP pour cette compétence.');
       return;
     }
@@ -755,7 +762,7 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
       // The standard sections are a form choice, so this rule stays in the editor
       const missingSection = customBody
         ? undefined
-        : GUIDED_SECTIONS[effectiveKind].find((s) => s.required && !sectionValues[s.key]?.trim());
+        : guidedSections(effectiveKind).find((s) => s.required && !sectionValues[s.key]?.trim());
       if (missingSection) {
         setActiveSection(missingSection.key);
         setHelpField(missingSection.key);
@@ -1194,7 +1201,7 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
                       fontSize: '13px',
                     }}
                   >
-                    {CATEGORIES.map((c) => (
+                    {categoryOptions(category).map((c) => (
                       <option key={c.value} value={c.value}>
                         {c.label}
                       </option>
@@ -1208,7 +1215,7 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
                     Type de compétence
                   </label>
                   <select
-                    value={!isAdmin ? 'style' : kind}
+                    value={!isAdmin ? defaultKindCode() : kind}
                     disabled={!isAdmin}
                     onChange={(e) => handleKindChange(e.target.value as SkillKind)}
                     style={{
@@ -1221,8 +1228,11 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
                       fontSize: '13px',
                     }}
                   >
-                    <option value="style">Style / Formatage (Personnel ou Partagé)</option>
-                    {isAdmin && <option value="method">Méthode Métier / ERP (Administrateur uniquement)</option>}
+                    {kindOptions(isAdmin).map((k) => (
+                      <option key={k.value} value={k.value}>
+                        {k.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 )}
@@ -1245,14 +1255,12 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
                         fontSize: '13px',
                       }}
                     >
-                      <option value="USER">Personnel (Mon compte uniquement)</option>
-                      <option value="TENANT" disabled={!isAdmin && !activeClientId}>
-                        Organisation {activeClientId ? `(${activeClientId})` : ''}
-                      </option>
-                      <option value="ERP" disabled={!isAdmin && !activeErpType}>
-                        Spécifique ERP
-                      </option>
-                      <option value="GLOBAL">Plateforme Globale (Tous les utilisateurs)</option>
+                      {/* Highest precedence first: personal, organisation, ERP, platform */}
+                      {scopeOptions({ isAdmin, activeClientId, activeErpType }).map((s) => (
+                        <option key={s.value} value={s.value} disabled={s.disabled}>
+                          {s.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 )}
@@ -1325,7 +1333,7 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
               </div>
 
               {/* Admin extra selector for TENANT */}
-              {isAdmin && scope === 'TENANT' && (
+              {isAdmin && scopeRequiresTenant(scope) && (
                 <div data-help="organisation" data-check="tenant_key">
                   <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#00E5C8', marginBottom: '6px' }}>
                     Organisation active *
@@ -1353,7 +1361,7 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
                 activeErpType={activeErpType}
                 selected={erpTypes}
                 onChange={setErpTypes}
-                requireErp={scope === 'ERP'}
+                requireErp={scopeRequiresErp(scope)}
               />
 
               {expertMode && (
@@ -1863,7 +1871,7 @@ export const SkillEditor: React.FC<SkillEditorProps> = ({
             <span>
               {mode === 'create'
                 ? !expertMode
-                  ? scope === 'USER'
+                  ? scopeRequiresOwner(scope)
                     ? 'Nouvelle compétence personnelle'
                     : 'Nouvelle compétence partagée'
                   : `Nouveau skill personnel (${slug ? `/${slug}` : 'invoquable via /'})`

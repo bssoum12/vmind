@@ -7,7 +7,8 @@ import { resolveAgentFromTool, AGENTS } from '@/shared/constants/data';
 import { useConversations } from '@/shared/contexts/ConversationsContext';
 import { useConnections } from '@/shared/contexts/ConnectionsContext';
 import { useSkills } from '@/shared/contexts/SkillsContext';
-import { importSkillMd } from '@/shared/api/skills-api';
+import { importSkillMd, scopeFamily } from '@/shared/api/skills-api';
+import { useSkillReference } from '@/features/skills/useSkillReference';
 import { VMindGuide } from '@/shared/management/components/VMindGuide';
 
 interface VmindChatProps {
@@ -26,16 +27,20 @@ const CONSOLIDATED_TOOL_DISPLAY_NAMES: Record<string, string> = {
   list_e255_files: 'Fichiers Échange EDI E255',
   read_allowed_file: 'Lecture Document ERP',
   get_dossiers: 'Gestion des Dossiers d\'Exploitation',
+  get_rentabilite_dossiers: 'Rentabilité des Dossiers',
   get_expeditions: 'Expéditions et Traçabilité',
   get_tiers: 'Répertoire Tiers & Clients',
   get_cotations: 'Cotations et Tarification',
-  get_recouvrement_clients: 'Recouvrement & Encaissements Clients',
+  get_balance_client: 'Balance Clients',
+  get_factures_clients_impayees: 'Factures Clients Impayées',
   get_factures_vente: 'Facturation Vente',
   get_invoice_pdf: 'Téléchargement Facture PDF',
+  get_tresorerie: 'Trésorerie',
   get_factures_achats: 'Factures d\'Achat',
   get_balance_fournisseur: 'Balance Fournisseurs',
   get_commandes_achat: 'Commandes d\'Achat',
-  get_kpi_dashboard: 'Tableau de Bord KPI',
+  get_kpi_commercial: 'Indicateurs Commerciaux',
+  get_kpi_exploitation: 'Indicateurs d\'Exploitation',
 };
 
 
@@ -131,6 +136,8 @@ export const VmindChat: React.FC<VmindChatProps> = ({
   const { activeConversationId, setActiveConversationId, createNewConversation, conversations, bumpConversation, updateConversationTitle, refreshConversations } = useConversations();
   const { activeConnection } = useConnections();
   const { activeSkills, refreshSkills } = useSkills();
+  // Scope rules (badges of the slash suggestions): re-render once the reference tables are loaded.
+  useSkillReference();
   const [input, setInput] = useState('');
   const [cursorPos, setCursorPos] = useState<number>(0);
   const [slashDismissed, setSlashDismissed] = useState<boolean>(false);
@@ -153,8 +160,8 @@ export const VmindChat: React.FC<VmindChatProps> = ({
     });
     try {
       const imported = await importSkillMd({
+        // No scope sent: the backend imports into the user's own scope (the one open to users in the scopes table).
         content: draftedMd,
-        scope: 'USER',
         comment: 'Saved from skill-assistant in chat',
       });
       await refreshSkills();
@@ -1533,13 +1540,15 @@ export const VmindChat: React.FC<VmindChatProps> = ({
                 const isHighlighted = idx === slashHighlightIdx;
                 const activeSlug = skill.displaySlug || skill.slug;
                 const isSubSkill = Boolean(skill.parentSlug);
+                // Badge from the scope's columns (requires_owner / requires_erp / requires_tenant), not its code.
+                const family = scopeFamily(skill.scope);
                 const scopeColor = isSubSkill
                   ? { text: agentColor, bg: `${agentColor}18`, border: `${agentColor}45`, label: 'Sous-skill' }
-                  : skill.scope === 'USER'
+                  : family === 'personal'
                     ? { text: '#c084fc', bg: 'rgba(192, 132, 252, 0.14)', border: 'rgba(192, 132, 252, 0.35)', label: 'Personnel' }
-                    : skill.scope === 'ERP'
+                    : family === 'erp'
                       ? { text: agentColor, bg: `${agentColor}18`, border: `${agentColor}45`, label: skill.erp_type ? `ERP · ${skill.erp_type.toUpperCase()}` : 'ERP' }
-                      : skill.scope === 'TENANT'
+                      : family === 'organisation'
                         ? { text: '#38bdf8', bg: 'rgba(56, 189, 248, 0.14)', border: 'rgba(56, 189, 248, 0.35)', label: 'Organisation' }
                         : { text: '#94a3b8', bg: 'rgba(148, 163, 184, 0.14)', border: 'rgba(148, 163, 184, 0.3)', label: 'Plateforme' };
 

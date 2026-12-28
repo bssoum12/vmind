@@ -21,7 +21,7 @@ export const VbuyFacturesAReglerCard: React.FC<VbuyFacturesAReglerCardProps> = (
 
   const { kpisByAgent, loadingByAgent, fetchKpis, error: globalError } = useKpis();
   const agentData = kpisByAgent["vbuy"] || kpisByAgent["VBUY"] || {};
-  const n8nToolData = agentData.get_kpi_dashboard || agentData.get_factures_achats || agentData.get_achats_fournisseurs || agentData.factures_a_regler;
+  const n8nToolData = agentData.get_factures_achats || agentData.get_achats_fournisseurs || agentData.factures_a_regler;
 
   const [horizon, setHorizon] = useState<'1d' | '1w' | '1m' | '3m' | '6m'>('1m');
   const [isCardHovered, setIsCardHovered] = useState<boolean>(false);
